@@ -178,6 +178,14 @@ test('login IDs are checked, and older email accounts still work', async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+test('jain and vegan are no longer guest choices; earlier answers are kept as a note', async () => {
+  assert.equal((await bride('POST', '/plan/guests', { name: 'X', food: 'jain' })).status, 400);
+  const dir = mkdtempSync(join(tmpdir(), 'wedding-food-')), file = join(dir, 'f.db'); let d = openDb(file);
+  d.insert('guests', { name: 'A', code: 'a', food: 'jain', allergies: 'Nuts' }); d.insert('guests', { name: 'B', code: 'b', food: 'vegan' }); d.insert('guests', { name: 'C', code: 'c', food: 'jain', sample: 1 }); d.insert('guests', { name: 'D', code: 'd', food: 'non-veg' }); d.raw.close();
+  for (let i = 0; i < 2; i++) { d = openDb(file); assert.deepEqual(d.all('SELECT food, allergies FROM guests ORDER BY id').map((g) => g.food + '|' + g.allergies), ['veg|Jain food; Nuts', 'veg|Vegan food', 'veg|', 'non-veg|']); d.raw.close(); }
+  rmSync(dir, { recursive: true, force: true });
+});
+
 test('repeated wrong logins are slowed down', async () => {
   const c = client(); let last;
   for (let i = 0; i < 9; i++) last = await c('POST', '/login', { role: 'groom', login_id: 'groom', password: 'nope' });

@@ -48,7 +48,7 @@ export function csvToGuests(text, events, existing) {
     g.party_size = at('party_size') === '' ? 1 : Number(at('party_size'));
     if (!Number.isInteger(g.party_size) || g.party_size < 1 || g.party_size > 50) errs.push('people should be from 1 to 50');
     const food = at('food').toLowerCase().replace(/[\s_]+/g, '-').replace('vegetarian', 'veg').replace('nonveg', 'non-veg'); g.food = food;
-    if (!['', 'veg', 'non-veg', 'jain', 'vegan'].includes(food)) errs.push(`food “${at('food')}” should be veg, non-veg, Jain or vegan`);
+    if (!['', 'veg', 'non-veg'].includes(food)) errs.push(`food “${at('food')}” should be veg or non-veg`);
     g.invites = [];
     for (const part of at('events').split(/[|;]/).map((s) => s.trim()).filter(Boolean)) {
       const [nm, st = ''] = part.split('=').map((s) => s.trim()), e = events.find((x) => x.name.replace(/[|=]/g, ' ').trim().toLowerCase() === nm.toLowerCase());

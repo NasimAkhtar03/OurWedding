@@ -56,7 +56,7 @@ const photos = (v) => {
   return JSON.stringify(v);
 };
 
-export const FOODS = ['', 'veg', 'non-veg', 'jain', 'vegan'];
+export const FOODS = ['', 'veg', 'non-veg'];
 export const STATUSES = ['pending', 'accepted', 'declined'];
 
 export const TABLES = {

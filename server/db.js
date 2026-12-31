@@ -75,6 +75,10 @@ export function openDb(path, journal = 'WAL') {
     raw.exec(SCHEMA);
     // Accounts made before user IDs existed: the old email carries on as the user ID.
     if (raw.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'email')) raw.exec('ALTER TABLE users RENAME COLUMN email TO login_id');
+    // Jain and vegan are no longer guest food choices. Both become vegetarian, and a real guest's need is kept as a note.
+    raw.exec(`UPDATE guests SET
+      allergies = CASE WHEN sample = 1 THEN allergies ELSE trim(CASE food WHEN 'jain' THEN 'Jain food' ELSE 'Vegan food' END || '; ' || allergies, '; ') END,
+      food = 'veg' WHERE food IN ('jain', 'vegan')`);
   };
   open();
   const db = {

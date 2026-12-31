@@ -2,7 +2,7 @@ import { html, useState, usePlan, useAct, SampleVenue, ask, toast, copy, save as
 import { guestStatus, headcount } from './shared/calc.js';
 import { guestsToCsv, csvToGuests } from './csv.js';
 
-export const FOOD = { '': 'Not chosen', veg: 'Vegetarian', 'non-veg': 'Non-vegetarian', jain: 'Jain', vegan: 'Vegan' };
+export const FOOD = { '': 'Not chosen', veg: 'Vegetarian', 'non-veg': 'Non-vegetarian' };
 const STATUS = { accepted: 'Accepted', declined: 'Declined', pending: 'Waiting', 'not invited': 'No events yet' };
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 

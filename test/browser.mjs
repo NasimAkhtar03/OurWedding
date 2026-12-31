@@ -158,7 +158,7 @@ await step('B', 'guest on mobile: code login, envelope, live details, RSVP', asy
   const text = await guest.locator('body').innerText(); assert.ok(!/Asha|4,10,000|budget/i.test(text));
   await btn(guest, 'Send my reply').click(); await guest.getByRole('alert').waitFor();
   const f = (n) => guest.locator('fieldset', { hasText: n }); await f('Sangeet').getByText('Joyfully accept').click(); await f('Sangeet').getByRole('combobox').selectOption('2'); await f('Wedding').getByText('Sadly decline').click();
-  await guest.getByLabel('Food preference').selectOption('jain'); await guest.getByLabel('Allergies').fill('Cashews'); await guest.getByLabel('A message for the couple').fill('So happy for you both!'); await btn(guest, 'Send my reply').click(); await guest.locator('canvas.confetti').waitFor({ state: 'attached' }); await toast(guest, 'Thank you');
+  assert.deepEqual(await guest.getByLabel('Food preference').locator('option').allTextContents(), ['Please choose', 'Vegetarian', 'Non-vegetarian']); await guest.getByLabel('Food preference').selectOption('veg'); await guest.getByLabel('Allergies').fill('Cashews'); await guest.getByLabel('A message for the couple').fill('So happy for you both!'); await btn(guest, 'Send my reply').click(); await guest.locator('canvas.confetti').waitFor({ state: 'attached' }); await toast(guest, 'Thank you');
   await noOverflow(guest, 'guest area'); await guest.waitForTimeout(3300); await shot(guest, 'guest-mobile');
 });
 await step('B', 'RSVP reaches the couple: guest list, dashboard and catering', async () => {

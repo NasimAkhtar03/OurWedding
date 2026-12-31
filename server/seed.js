@@ -47,7 +47,7 @@ export function seed(db) {
 
     const guests = [
       ['Asha Sample', 'bride', 'Sample family A', 4, 'veg', 'accepted', 4, ''], ['Rohan Sample', 'groom', 'Sample family B', 2, 'non-veg', 'accepted', 2, 'Peanuts'],
-      ['Meera Sample', 'bride', 'Sample family A', 3, 'jain', 'pending', 0, ''], ['Kabir Sample', 'groom', 'Sample friends', 1, 'non-veg', 'declined', 0, ''],
+      ['Meera Sample', 'bride', 'Sample family A', 3, 'veg', 'pending', 0, ''], ['Kabir Sample', 'groom', 'Sample friends', 1, 'non-veg', 'declined', 0, ''],
       ['Zoya Sample', 'bride', 'Sample friends', 2, 'veg', 'accepted', 2, ''], ['Dev Sample', 'groom', 'Sample family B', 5, 'veg', 'pending', 0, ''],
     ];
     guests.forEach(([name, side, family_group, party_size, food, status, attending, allergies], i) => {
