@@ -6,13 +6,19 @@ import { Designer } from './designer.js';
 import { Venues } from './venues.js';
 import { Catering } from './catering.js';
 import { Budget } from './budget.js';
+import { Timeline } from './timeline.js';
+import { Travel } from './travel.js';
+import { Gallery } from './gallery.js';
+import { Songs } from './songs.js';
+import { MoodBoard } from './moodboard.js';
 import { inr, fmtDate, today, warnings, budgetTotals, cateringTotals, headcount, guestStatus } from './shared/calc.js';
 
 const NAV = [
   ['home', 'Overview', 'home', () => html`<${Home} />`], ['tasks', 'Tasks', 'check', () => html`<${Tasks} />`],
   ['guests', 'Guests', 'guests', () => html`<${Guests} />`], ['invitation', 'Invitation', 'mail', () => html`<${Designer} />`],
-  ['venues', 'Venues & events', 'pin', () => html`<${Venues} />`], ['catering', 'Catering', 'food', () => html`<${Catering} />`],
-  ['budget', 'Budget', 'money', () => html`<${Budget} />`], ['settings', 'Settings', 'gear', (p) => html`<${Settings} ...${p} />`],
+  ['venues', 'Venues & events', 'pin', () => html`<${Venues} />`], ['timeline', 'Day-of timeline', 'clock', () => html`<${Timeline} />`], ['catering', 'Catering', 'food', () => html`<${Catering} />`],
+  ['budget', 'Budget', 'money', () => html`<${Budget} />`], ['travel', 'Travel & stay', 'car', () => html`<${Travel} />`], ['moodboard', 'Mood board', 'palette', () => html`<${MoodBoard} />`],
+  ['songs', 'Song requests', 'music', () => html`<${Songs} />`], ['photos', 'Guest photos', 'photo', () => html`<${Gallery} />`], ['settings', 'Settings', 'gear', (p) => html`<${Settings} ...${p} />`],
 ];
 
 async function logOut(onOut) {
@@ -58,9 +64,10 @@ function Home() {
   ].sort((x, y) => x.d.localeCompare(y.d)).slice(0, 6);
   const st = { accepted: 0, pending: 0, declined: 0, 'not invited': 0 };
   p.guests.forEach((g) => st[guestStatus(g)]++);
-  const notes = p.guests.filter((g) => g.message);
+  const notes = p.guests.filter((g) => g.message), photos = p.gallery.filter((x) => !x.approved).length;
   return html`<div class="hero-card"><div><p class="eyebrow">${main?.name || 'Wedding'}</p><h1>${p.wedding.bride_name || 'Bride'} <span class="amp">&</span> ${p.wedding.groom_name || 'Groom'}</h1><p>${main?.date ? fmtDate(main.date) : html`<a href="#/plan/venues">Choose your wedding date</a>`}</p></div>${main?.date && html`<${Countdown} event=${main} />`}</div>
     ${warn.length > 0 && html`<div class="notice warn"><${Icon} n="warn" /><div>${warn.map((x) => html`<p>${x.text}</p>`)}</div><a class="btn" href="#/plan/venues">Review</a></div>`}
+    ${photos > 0 && html`<div class="notice"><p>${photos} guest ${photos === 1 ? "photo is" : "photos are"} waiting for your approval.</p><a class="btn" href="#/plan/photos">Look at photos</a></div>`}
     <div class="tiles">
       <a class="card tile" href="#/plan/tasks"><h2>Planning progress</h2><b>${p.tasks.length ? Math.round((done / p.tasks.length) * 100) : 0}%</b><${Meter} value=${done} of=${p.tasks.length} label="Tasks done" /><p>${done} of ${p.tasks.length} tasks done</p></a>
       <a class="card tile" href="#/plan/budget"><h2>Budget used</h2><b>${inr(b.actual)}</b><${Meter} value=${b.actual} of=${limit} label="Budget used" /><p>${b.actual > limit ? `${inr(b.actual - limit)} over ${inr(limit)}` : `of ${inr(limit)}, ${inr(b.due)} still to pay`}</p></a>

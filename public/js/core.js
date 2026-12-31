@@ -120,6 +120,8 @@ const P = {
   money: 'M6 4h12M6 9h12M15 4c0 6-4 8-9 8l8 8M9 4c4 0 6 2 6 4', gear: 'M12 15.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',
   plus: 'M12 5v14M5 12h14', edit: 'M4 20l1-5L16 4l4 4L9 19zM14 6l4 4', trash: 'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6', x: 'M6 6l12 12M18 6L6 18', more: 'M5 12h.01M12 12h.01M19 12h.01',
   undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3', redo: 'M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3', down: 'M12 4v12M6 11l6 6 6-6M4 21h16', share: 'M12 15V3M7 8l5-5 5 5M5 13v8h14v-8', grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
+  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2', car: 'M5 16v3M19 16v3M3 16v-4l2-6h14l2 6v4zM3 12h18M7 14h.01M17 14h.01', photo: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15.500 9h.01',
+  music: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z', palette: 'M12 3a9 9 0 1 0 0 18c2 0 2-1.500 1.500-2.500-.6-1.300.3-2.500 1.700-2.500H18a3 3 0 0 0 3-3c0-5.500-4-10-9-10zM7.500 11h.01M10 7h.01M15 7.500h.01',
   star: 'M12 3l2.700 5.800 6.300.8-4.600 4.300 1.200 6.300L12 17l-5.600 3.200 1.200-6.300L3 9.600l6.300-.8z', warn: 'M12 3l10 18H2zM12 10v5M12 18h.01', cal: 'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4', copy: 'M8 8h12v12H8zM16 8V4H4v12h4', out: 'M15 4h5v16h-5M4 12h11M11 8l4 4-4 4', heart: 'M12 20S4 15 4 9a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 6-8 11-8 11z',
 };
 export const Icon = ({ n }) => html`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d=${P[n]} /></svg>`;
@@ -214,16 +216,17 @@ export function save(blob, name) {
 export const inviteUrl = (g) => `${location.origin}/#/code/${g.code}`;
 export const photoUrl = (id) => '/api/uploads/' + id;
 
-export async function uploadPhoto(file) {
+// Makes a photo smaller before sending. Redrawing it also removes hidden details such as where it was taken.
+export async function shrinkPhoto(file) {
   if (!file.type.startsWith('image/')) throw new Error('Please choose a photo.');
   let bmp;
   try { bmp = await createImageBitmap(file); } catch { throw new Error('This photo format is not supported. Try a JPEG or PNG.'); }
   const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
   const c = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(bmp.width * k)), height: Math.max(1, Math.round(bmp.height * k)) });
   const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(bmp, 0, 0, c.width, c.height);
-  const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.86));
-  return (await api('POST', '/uploads', blob)).id;
+  return new Promise((r) => c.toBlob(r, 'image/jpeg', 0.86));
 }
+export const uploadPhoto = async (file) => (await api('POST', '/uploads', await shrinkPhoto(file))).id;
 export function PhotoButton({ onPhoto, children, multiple }) {
   const [busy, setBusy] = useState(false);
   const pick = async (e) => {

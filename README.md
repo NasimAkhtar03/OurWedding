@@ -22,6 +22,9 @@ Anything saved on this computer does not move online by itself.
 ## Online with a normal server
 Any host that runs the `Dockerfile` and offers a permanent disk at `/data` also works. Set `PUBLIC_URL` to the full https address, run one copy only, and find the setup links in the host's log.
 
+## Guest photos
+Guests open the page behind the QR code without logging in. Photos wait for approval, and are kept in the same place as the other photos. Stopping photo sharing cancels the code, including printed signs.
+
 ## Lost password
 Use a saved reset code on the login page. On a normal server, `npm run reset-link bride` (or `groom`) also prints a new link. That command does not reach data stored on Netlify, so keep the reset codes safe.
 ## Tests

@@ -1,9 +1,9 @@
 import express from 'express';
 import { join } from 'node:path';
-import { token, sha, hashPassword, checkPassword, code, normCode, limiter } from './security.js';
-import { TABLES, WEDDING, STATUSES, FOODS, HttpError, bad, clean, cleanDesign, designPhotos, loginId, text, uploadId } from './validate.js';
+import { token, sha, hashPassword, checkPassword, code, normCode, limiter, photoId } from './security.js';
+import { TABLES, WEDDING, TRAVEL, MY_TRAVEL, STATUSES, FOODS, HttpError, bad, clean, cleanDesign, designPhotos, loginId, text, uploadId } from './validate.js';
 import { removeSample, SAMPLE_TABLES } from './seed.js';
-import { warnings } from '../public/js/shared/calc.js';
+import { warnings, suggestTimeline } from '../public/js/shared/calc.js';
 
 const DAY = 86400e3;
 const COOKIE = 'wedding_session';
@@ -19,6 +19,7 @@ export function makeLink(db, role, kind, hours, keepOthers) {
 const dbPhotos = (db) => ({
   get: (id) => db.get('SELECT mime, bytes FROM uploads WHERE id=?', id),
   put: (id, mime, bytes) => { db.insert('uploads', { id, mime, bytes, created_at: Date.now() }); },
+  remove: (id) => { db.run('DELETE FROM uploads WHERE id=?', id); },
 });
 
 // root: project folder, when this server also serves the pages. ipHeader: trusted header holding the visitor's address.
@@ -41,6 +42,7 @@ export function createApp(db, { root, secure = false, trustProxy = false, ipHead
   const fresh = { setHeaders: (res) => res.set('Cache-Control', 'no-cache') };
   app.use('/vendor/fonts', express.static(join(root, 'node_modules/@fontsource'), { maxAge: '30d' }));
   app.get('/vendor/preact.js', (_, res) => res.sendFile(join(root, 'node_modules/htm/preact/standalone.module.js')));
+  app.get('/vendor/qr.js', (_, res) => res.type('text/javascript').sendFile(join(root, 'node_modules/qrcode-generator/dist/qrcode.mjs'), { headers: { 'Content-Type': 'text/javascript' } }));
   app.use(express.static(join(root, 'public'), fresh));
   }
   app.get('/healthz', (_, res) => res.send('ok'));
@@ -192,6 +194,15 @@ export function createApp(db, { root, secure = false, trustProxy = false, ipHead
   // ---------- photos ----------
   const parse = (r, ...keys) => { for (const k of keys) r[k] = JSON.parse(r[k]); return r; };
   const liveDesign = () => { const d = db.get('SELECT design FROM designs WHERE is_live=1'); return d && JSON.parse(d.design); };
+  const imageType = (b) => (b.subarray(0, 3).toString('hex') === 'ffd8ff' ? 'image/jpeg' : b.subarray(0, 8).toString('hex') === '89504e470d0a1a0a' ? 'image/png'
+    : b.subarray(0, 4).toString() === 'RIFF' && b.subarray(8, 12).toString() === 'WEBP' ? 'image/webp' : null);
+  const photoBody = express.raw({ type: () => true, limit: '4mb' });
+  const checkPhoto = (b) => {
+    if (!Buffer.isBuffer(b)) throw bad('No photo received.');
+    const mime = imageType(b);
+    if (!mime) throw bad('Please choose a JPEG, PNG or WebP photo.');
+    return mime;
+  };
   const sendPhoto = async (res, id) => {
     const p = uploadId.test(id) && await photos.get(id);
     if (!p) throw new HttpError(404, 'Photo not found.');
@@ -225,6 +236,34 @@ export function createApp(db, { root, secure = false, trustProxy = false, ipHead
     await sendPhoto(res, req.params.id);
   });
 
+  // ---------- photos from guests: open to anyone with the link, shown only after approval ----------
+  const photoTries = limiter(db, 'photo', 400, 15 * 60e3); // generous, because a whole venue may share one address
+  const gallery = (t) => {
+    const w = db.get('SELECT bride_name, groom_name, gallery_token FROM wedding');
+    if (!w.gallery_token || t !== w.gallery_token) throw new HttpError(404, 'This photo link is no longer active.');
+    return w;
+  };
+  api.get('/gallery/:token', (req, res) => {
+    const { bride_name, groom_name } = gallery(req.params.token);
+    res.json({ bride_name, groom_name, photos: db.all('SELECT id, name FROM gallery WHERE approved=1 ORDER BY created_at DESC, id') });
+  });
+  api.get('/gallery/:token/photo/:id', async (req, res) => {
+    gallery(req.params.token);
+    if (!db.get('SELECT 1 FROM gallery WHERE id=? AND approved=1', req.params.id)) throw new HttpError(404, 'Photo not found.');
+    await sendPhoto(res, req.params.id);
+  });
+  api.post('/gallery/:token', (req, res, next) => { gallery(req.params.token); guard([photoTries, ip(req)]); next(); }, photoBody, async (req, res) => {
+    const mime = checkPhoto(req.body), name = text('Your name', 80)(req.query.name), id = photoId(req.body);
+    if (!db.get('SELECT 1 FROM gallery WHERE id=?', id)) {
+      if (db.get('SELECT COUNT(*) n FROM gallery').n >= 5000) throw bad('The gallery is full. Please tell the couple.');
+      await photos.put(id, mime, req.body);
+      db.run('INSERT INTO gallery (id, name, created_at) VALUES (?,?,?) ON CONFLICT DO NOTHING', id, name, Date.now());
+      photoTries.hit(ip(req));
+      changed();
+    }
+    res.json({ ok: true });
+  });
+
   // ---------- guest area: only ever this guest's own data ----------
   const publicWedding = (w) => ({ bride_name: w.bride_name, groom_name: w.groom_name, city: w.city, welcome: w.welcome });
   const publicEvent = (e) => ({ id: e.id, name: e.name, date: e.date, start_time: e.start_time, end_time: e.end_time, venue_id: e.venue_id, dress_code: e.dress_code, description: e.description, is_main: e.is_main });
@@ -238,14 +277,37 @@ export function createApp(db, { root, secure = false, trustProxy = false, ipHead
       .map((e) => ({ ...publicEvent(e), status: e.status, attending: e.attending }));
     return { events, venues: publicVenues(events) };
   }
+  // Songs are for the Sangeet. Without an event of that name, any invited guest can ask.
+  const songEvent = (guestId) => {
+    const events = db.all('SELECT id, name FROM events'), mine = db.all('SELECT event_id FROM invites WHERE guest_id=?', guestId).map((i) => i.event_id);
+    const sangeet = events.filter((e) => /sang(ee|i)t/i.test(e.name));
+    if (!sangeet.length) return mine.length ? 'the celebrations' : null;
+    return sangeet.find((e) => mine.includes(e.id))?.name || null;
+  };
+  const saveTravel = (guestId, row) => {
+    db.run('INSERT INTO travel (guest_id) VALUES (?) ON CONFLICT DO NOTHING', guestId);
+    const k = Object.keys(row);
+    if (k.length) db.run(`UPDATE travel SET ${k.map((x) => x + '=?').join(',')} WHERE guest_id=?`, ...Object.values(row), guestId);
+  };
   const guestOnly = (req, res, next) => { if (!req.guest) throw new HttpError(req.user ? 403 : 401, 'Please log in with your invite code.'); next(); };
   api.get('/guest', guestOnly, (req, res) => {
     const g = req.guest;
     res.json({
       guest: { name: g.name, party_size: g.party_size, food: g.food, allergies: g.allergies, message: g.message },
       wedding: publicWedding(db.get('SELECT * FROM wedding')), ...guestEvents(g.id), design: liveDesign() || null,
+      travel: db.get('SELECT * FROM travel WHERE guest_id=?', g.id) || null, song_event: songEvent(g.id),
+      songs: db.all('SELECT id, title, artist FROM songs WHERE guest_id=? ORDER BY id', g.id), gallery: db.get('SELECT gallery_token FROM wedding').gallery_token,
     });
   });
+  api.put('/guest/travel', guestOnly, (req, res) => { saveTravel(req.guest.id, clean(MY_TRAVEL, req.body, true)); changed(); res.json({ ok: true }); });
+  api.post('/guest/songs', guestOnly, (req, res) => {
+    if (!songEvent(req.guest.id)) throw new HttpError(403, 'Song requests are for guests of the Sangeet.');
+    const { title, artist = '' } = clean(TABLES.songs, { title: req.body?.title, artist: req.body?.artist });
+    if (db.get('SELECT COUNT(*) n FROM songs WHERE guest_id=?', req.guest.id).n >= 10) throw bad('You can ask for up to 10 songs. Remove one to add another.');
+    db.insert('songs', { guest_id: req.guest.id, title, artist });
+    changed(); res.json({ ok: true });
+  });
+  api.delete('/guest/songs/:id', guestOnly, (req, res) => { db.run('DELETE FROM songs WHERE id=? AND guest_id=?', Number(req.params.id), req.guest.id); changed(); res.json({ ok: true }); });
   api.put('/guest/rsvp', guestOnly, (req, res) => {
     const b = req.body || {}, g = req.guest;
     if (!FOODS.includes(b.food)) throw bad('Choose a food preference.');
@@ -288,6 +350,8 @@ export function createApp(db, { root, secure = false, trustProxy = false, ipHead
       caterers: db.all('SELECT * FROM caterers ORDER BY name'), catering: db.all('SELECT * FROM catering'),
       dishes: db.all('SELECT * FROM dishes ORDER BY id'), budget: db.all("SELECT * FROM budget ORDER BY due_date='', due_date, id"),
       designs: db.all('SELECT * FROM designs ORDER BY id').map((d) => parse(d, 'design')),
+      timeline: db.all('SELECT * FROM timeline'), travel: db.all('SELECT * FROM travel'), songs: db.all('SELECT * FROM songs ORDER BY id'),
+      gallery: db.all('SELECT * FROM gallery ORDER BY created_at DESC, id').map((p) => ({ ...p })), ideas: db.all('SELECT * FROM ideas ORDER BY id DESC').map((i) => parse(i, 'colors')),
     });
   });
   const done = (res, extra = {}) => { changed(); res.json({ ok: true, ...extra }); };
@@ -382,6 +446,39 @@ export function createApp(db, { root, secure = false, trustProxy = false, ipHead
     done(res, { count: rows.length });
   });
 
+  // travel, timeline, guest photos and mood board
+  c.put('/travel/:guest', (req, res) => {
+    const id = Number(req.params.guest);
+    if (!db.get('SELECT 1 FROM guests WHERE id=?', id)) throw new HttpError(404, 'This guest was deleted.');
+    saveTravel(id, clean(TRAVEL, req.body, true)); done(res);
+  });
+  c.post('/timeline/suggest', (req, res) => {
+    const e = db.get('SELECT * FROM events WHERE id=?', Number(req.body?.event_id));
+    if (!e) throw bad('That event no longer exists.');
+    if (!e.start_time) throw bad('Set the start time of this event first.');
+    if (db.get('SELECT 1 FROM timeline WHERE event_id=?', e.id)) throw bad('This event already has a timeline.');
+    db.tx(() => suggestTimeline(e).forEach((r) => db.insert('timeline', { ...r, event_id: e.id })));
+    done(res);
+  });
+  c.post('/gallery', (req, res) => { db.update('wedding', 1, { gallery_token: req.body?.on ? token(16) : null }); done(res); });
+  c.post('/gallery/approve', (req, res) => {
+    const { ids, approved } = req.body || {};
+    if (!Array.isArray(ids)) throw bad('Choose a photo.');
+    db.tx(() => ids.forEach((id) => db.run('UPDATE gallery SET approved=? WHERE id=?', approved ? 1 : 0, String(id))));
+    done(res);
+  });
+  c.delete('/gallery/:id', async (req, res) => {
+    const { id } = req.params;
+    if (db.run('DELETE FROM gallery WHERE id=?', id).changes) await photos.remove(id);
+    done(res);
+  });
+  c.post('/ideas/batch', (req, res) => {
+    const rows = req.body?.rows;
+    if (!Array.isArray(rows) || !rows.length || rows.length > 20) throw bad('Choose a look to add.');
+    db.tx(() => rows.forEach((r) => { const row = clean(TABLES.ideas, r); known('ideas', row); db.insert('ideas', row); }));
+    done(res);
+  });
+
   // venues and events
   c.post('/venues/:id/final', (req, res) => {
     const id = Number(req.params.id);
@@ -438,26 +535,24 @@ export function createApp(db, { root, secure = false, trustProxy = false, ipHead
   });
 
   api.post('/uploads', (req, res, next) => { if (!req.user) throw new HttpError(403, 'Only the bride and groom can add photos.'); next(); },
-    express.raw({ type: () => true, limit: '4mb' }), async (req, res) => {
-      const b = req.body;
-      if (!Buffer.isBuffer(b)) throw bad('No photo received.');
-      const mime = b.subarray(0, 3).toString('hex') === 'ffd8ff' ? 'image/jpeg' : b.subarray(0, 8).toString('hex') === '89504e470d0a1a0a' ? 'image/png'
-        : b.subarray(0, 4).toString() === 'RIFF' && b.subarray(8, 12).toString() === 'WEBP' ? 'image/webp' : null;
-      if (!mime) throw bad('Please choose a JPEG, PNG or WebP photo.');
-      const id = token(16);
-      await photos.put(id, mime, b);
+    photoBody, async (req, res) => {
+      const mime = checkPhoto(req.body), id = token(16);
+      await photos.put(id, mime, req.body);
       res.json({ id });
     });
 
   // simple add / edit / delete for the remaining tables
   const known = (t, row) => {
     if (t === 'events' && row.venue_id && !db.get('SELECT 1 FROM venues WHERE id=?', row.venue_id)) throw bad('That venue no longer exists.');
-    if (t === 'dishes' && 'event_id' in row && !db.get('SELECT 1 FROM events WHERE id=?', row.event_id)) throw bad('Choose an event for this dish.');
+    const event = (id) => db.get('SELECT 1 FROM events WHERE id=?', id);
+    if ((t === 'dishes' || t === 'timeline') && 'event_id' in row && !event(row.event_id)) throw bad('Choose an event.');
+    if (t === 'ideas' && row.event_id && !event(row.event_id)) throw bad('That event no longer exists.');
   };
-  for (const t of ['tasks', 'venues', 'events', 'caterers', 'dishes', 'budget']) {
+  for (const t of ['tasks', 'venues', 'events', 'caterers', 'dishes', 'budget', 'timeline', 'songs', 'ideas']) {
     c.post('/' + t, (req, res) => {
       const row = clean(TABLES[t], req.body);
-      if (t === 'dishes') row.event_id ??= null;
+      if (t === 'dishes' || t === 'timeline') row.event_id ??= null;
+      if (t === 'timeline' && !row.time) throw bad('Choose a time.');
       if (t === 'budget') row.category ??= TABLES.budget.category('');
       if (t === 'dishes' && !row.category) throw bad('Choose a category.');
       known(t, row);

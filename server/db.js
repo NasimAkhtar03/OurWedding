@@ -63,6 +63,24 @@ CREATE TABLE IF NOT EXISTS budget (
 CREATE TABLE IF NOT EXISTS designs (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, design TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1,
   is_live INTEGER NOT NULL DEFAULT 0, sample INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS timeline (
+  id INTEGER PRIMARY KEY, event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE, title TEXT NOT NULL,
+  time TEXT NOT NULL DEFAULT '', next_day INTEGER NOT NULL DEFAULT 0, owner TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '', done INTEGER NOT NULL DEFAULT 0, sample INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS travel (
+  guest_id INTEGER PRIMARY KEY REFERENCES guests(id) ON DELETE CASCADE,
+  arrive_date TEXT NOT NULL DEFAULT '', arrive_time TEXT NOT NULL DEFAULT '', arrive_by TEXT NOT NULL DEFAULT '', arrive_at TEXT NOT NULL DEFAULT '',
+  leave_date TEXT NOT NULL DEFAULT '', leave_time TEXT NOT NULL DEFAULT '', needs_pickup INTEGER NOT NULL DEFAULT 0, needs_room INTEGER NOT NULL DEFAULT 0,
+  note TEXT NOT NULL DEFAULT '', hotel TEXT NOT NULL DEFAULT '', room TEXT NOT NULL DEFAULT '',
+  pickup_by TEXT NOT NULL DEFAULT '', pickup_phone TEXT NOT NULL DEFAULT '', pickup_time TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS songs (
+  id INTEGER PRIMARY KEY, guest_id INTEGER REFERENCES guests(id) ON DELETE SET NULL, title TEXT NOT NULL,
+  artist TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'asked', sample INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS gallery (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', approved INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS ideas (
+  id INTEGER PRIMARY KEY, event_id INTEGER REFERENCES events(id) ON DELETE SET NULL, category TEXT NOT NULL DEFAULT 'decor', title TEXT NOT NULL,
+  notes TEXT NOT NULL DEFAULT '', photo TEXT NOT NULL DEFAULT '', colors TEXT NOT NULL DEFAULT '[]', chosen INTEGER NOT NULL DEFAULT 0, sample INTEGER NOT NULL DEFAULT 0);
 `;
 
 // journal 'WAL' suits a normal server. 'DELETE' keeps everything in one file, so it can be copied to cloud storage.
@@ -75,6 +93,7 @@ export function openDb(path, journal = 'WAL') {
     raw.exec(SCHEMA);
     // Accounts made before user IDs existed: the old email carries on as the user ID.
     if (raw.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'email')) raw.exec('ALTER TABLE users RENAME COLUMN email TO login_id');
+    if (!raw.prepare('PRAGMA table_info(wedding)').all().some((c) => c.name === 'gallery_token')) raw.exec('ALTER TABLE wedding ADD COLUMN gallery_token TEXT');
     // Jain and vegan are no longer guest food choices. Both become vegetarian, and a real guest's need is kept as a note.
     raw.exec(`UPDATE guests SET
       allergies = CASE WHEN sample = 1 THEN allergies ELSE trim(CASE food WHEN 'jain' THEN 'Jain food' ELSE 'Vegan food' END || '; ' || allergies, '; ') END,

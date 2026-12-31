@@ -18,6 +18,7 @@ export function createHandler({ data, photoStore, firstLinks = [], log = console
   const photos = {
     async get(id) { const p = await photoStore.getWithMetadata(id, { type: 'arrayBuffer' }); return p && { mime: p.metadata.mime, bytes: Buffer.from(p.data) }; },
     async put(id, mime, b) { await photoStore.set(id, b.buffer.slice(b.byteOffset, b.byteOffset + b.length), { metadata: { mime } }); },
+    async remove(id) { await photoStore.delete(id); },
   };
   const forget = () => { db?.raw.close(); db = null; etag = undefined; };
   let appDb; // one database object for the life of this copy; only the file behind it is replaced

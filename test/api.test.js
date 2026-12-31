@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { openDb } from '../server/db.js';
 import { seed } from '../server/seed.js';
 import { createApp, makeLink } from '../server/app.js';
-import { warnings, cateringTotals, budgetTotals, inviteContext } from '../public/js/shared/calc.js';
+import { warnings, cateringTotals, budgetTotals, inviteContext, suggestTimeline, timelineOf } from '../public/js/shared/calc.js';
 
 let db, server, base;
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
@@ -168,6 +168,75 @@ test('sample data goes in one step; your own data stays', async () => {
   assert.ok(p.guests.some((g) => g.name === 'Asha Real') && p.guests.some((g) => g.name === 'Tara'));
   assert.equal(p.events.length, 5); assert.ok(p.tasks.length >= 22);
   assert.equal(budgetTotals(p).actual, 0); assert.equal(cateringTotals(p).total, 0);
+});
+
+test('timeline: suggested around the event, in order past midnight, couple only', async () => {
+  const p = (await bride('GET', '/plan')).body, sangeet = p.events.find((e) => e.name === 'Sangeet').id, haldi = p.events.find((e) => e.name === 'Haldi').id;
+  assert.equal((await bride('POST', '/plan/timeline/suggest', { event_id: haldi })).status, 400, 'needs a start time');
+  assert.equal((await bride('POST', '/plan/timeline/suggest', { event_id: sangeet })).status, 200); // 20:00 to 01:00
+  assert.equal((await bride('POST', '/plan/timeline/suggest', { event_id: sangeet })).status, 400, 'never added twice');
+  const items = timelineOf((await groom('GET', '/plan')).body.timeline, sangeet);
+  assert.equal(items[0].time, '16:00'); assert.deepEqual([items.at(-1).time, items.at(-1).next_day], ['02:00', 1]); assert.ok(items.some((i) => i.title === 'Sangeet begins' && i.time === '20:00'));
+  assert.equal((await bride('POST', '/plan/timeline', { event_id: sangeet, title: 'No time' })).status, 400);
+  assert.equal((await bride('POST', '/plan/timeline', { title: 'No event', time: '10:00' })).status, 400);
+  assert.equal((await bride('PATCH', '/plan/timeline/' + items[0].id, { owner: 'Ravi', done: true })).status, 200);
+  assert.ok(suggestTimeline({ name: 'Early', start_time: '01:00', end_time: '' }).every((i) => !i.next_day && i.time >= '00:00'));
+  assert.ok(!JSON.stringify((await guest('GET', '/guest')).body).includes('Ravi'));
+});
+
+test('travel: guests change only their own plans, never the hotel or driver', async () => {
+  const p = (await bride('GET', '/plan')).body, tara = p.guests.find((g) => g.name === 'Tara').id, asha = p.guests.find((g) => g.name === 'Asha Real').id;
+  assert.equal((await guest('PUT', '/guest/travel', { arrive_date: '2027-11-19', arrive_time: '14:30', arrive_by: 'flight', needs_pickup: true, needs_room: true, hotel: 'Palace', guest_id: asha })).status, 200);
+  assert.equal((await guest('PUT', '/guest/travel', { arrive_by: 'rocket' })).status, 400);
+  let t = (await bride('GET', '/plan')).body.travel; assert.equal(t.length, 1); assert.equal(t[0].guest_id, tara); assert.equal(t[0].hotel, ''); assert.equal(t[0].needs_pickup, 1);
+  await groom('PUT', '/plan/travel/' + tara, { hotel: 'Lake Hotel', room: '204', pickup_by: 'Imran' }); await groom('PUT', '/plan/travel/' + asha, { hotel: 'Secret Inn' });
+  await guest('PUT', '/guest/travel', { arrive_time: '15:00' });
+  const mine = (await guest('GET', '/guest')).body; assert.deepEqual([mine.travel.hotel, mine.travel.arrive_time, mine.travel.arrive_date], ['Lake Hotel', '15:00', '2027-11-19']); assert.ok(!JSON.stringify(mine).includes('Secret Inn'));
+  assert.equal((await guest('PUT', '/plan/travel/' + tara, { hotel: 'x' })).status, 403); assert.equal((await nobody('PUT', '/guest/travel', {})).status, 401); assert.equal((await bride('PUT', '/plan/travel/9999', {})).status, 404);
+});
+
+test('songs: only Sangeet guests can ask, up to ten, and remove only their own', async () => {
+  const p = (await bride('GET', '/plan')).body, wedding = p.events.find((e) => e.name === 'Wedding').id;
+  assert.equal((await guest('GET', '/guest')).body.song_event, 'Sangeet');
+  for (let i = 0; i < 10; i++) assert.equal((await guest('POST', '/guest/songs', { title: 'Song ' + i, status: 'yes' })).status, 200);
+  assert.equal((await guest('POST', '/guest/songs', { title: 'Too many' })).status, 400); assert.equal((await guest('POST', '/guest/songs', { title: ' ' })).status, 400);
+  const songs = (await bride('GET', '/plan')).body.songs; assert.ok(songs.every((s) => s.status === 'asked'), 'guests cannot approve their own');
+  const { body: { id } } = await bride('POST', '/plan/guests', { name: 'Wedding Only', invites: [{ id: wedding, status: 'accepted', attending: 1 }] }), other = client();
+  await other('POST', '/guest-login', { code: (await bride('GET', '/plan')).body.guests.find((g) => g.id === id).code });
+  assert.equal((await other('GET', '/guest')).body.song_event, null); assert.equal((await other('POST', '/guest/songs', { title: 'X' })).status, 403);
+  await other('DELETE', '/guest/songs/' + songs[0].id); assert.equal((await bride('GET', '/plan')).body.songs.length, 10);
+  await guest('DELETE', '/guest/songs/' + songs[0].id); assert.equal((await bride('GET', '/plan')).body.songs.length, 9);
+  assert.equal((await bride('PATCH', '/plan/songs/' + songs[1].id, { status: 'yes' })).status, 200);
+});
+
+test('guest photos stay hidden until approved, and the link can be cancelled', async () => {
+  assert.equal((await nobody('GET', '/gallery/null')).status, 404); assert.equal((await guest('POST', '/plan/gallery', { on: true })).status, 403);
+  await bride('POST', '/plan/gallery', { on: true }); const t = (await bride('GET', '/plan')).body.wedding.gallery_token, at = '/gallery/' + t;
+  assert.equal((await nobody('POST', at, Buffer.from('<svg onload=alert(1)>'))).status, 400); assert.equal((await nobody('POST', '/gallery/wrong', PNG)).status, 404);
+  for (let i = 0; i < 2; i++) assert.equal((await nobody('POST', at + '?name=Uncle%20Raj', PNG)).status, 200);
+  let g = (await bride('GET', '/plan')).body.gallery; assert.equal(g.length, 1, 'the same photo is kept once'); assert.equal(g[0].name, 'Uncle Raj'); const { id } = g[0], see = () => nobody('GET', at + '/photo/' + id);
+  assert.equal((await nobody('GET', at)).body.photos.length, 0); assert.equal((await see()).status, 404); assert.equal((await guest('GET', '/uploads/' + id)).status, 404); assert.equal((await groom('GET', '/uploads/' + id)).status, 200);
+  assert.equal((await nobody('POST', '/plan/gallery/approve', { ids: [id], approved: true })).status, 401);
+  await groom('POST', '/plan/gallery/approve', { ids: [id], approved: true }); assert.deepEqual((await nobody('GET', at)).body.photos, [{ id, name: 'Uncle Raj' }]); assert.equal((await see()).status, 200);
+  await groom('POST', '/plan/gallery/approve', { ids: [id], approved: false }); assert.equal((await see()).status, 404);
+  assert.equal((await bride('DELETE', '/plan/gallery/' + id)).status, 200); assert.equal((await bride('GET', '/uploads/' + id)).status, 404, 'the file is gone too');
+  await bride('POST', '/plan/gallery', { on: false }); assert.equal((await nobody('GET', at)).status, 404); assert.equal((await nobody('POST', at, PNG)).status, 404);
+});
+
+test('mood board keeps photos, colors and choices', async () => {
+  const { body: { id: photo } } = await bride('POST', '/uploads', PNG);
+  const { body: { id } } = await bride('POST', '/plan/ideas', { title: 'Arch', category: 'flowers', event_id: '', photo, colors: ['#ffffff', '#b8791f'] });
+  await groom('PATCH', '/plan/ideas/' + id, { chosen: true }); const i = (await bride('GET', '/plan')).body.ideas[0]; assert.deepEqual([i.colors, i.chosen, i.photo, i.event_id], [['#ffffff', '#b8791f'], 1, photo, null]);
+  for (const bad of [{ colors: ['red'] }, { colors: Array(7).fill('#ffffff') }, { photo: '../x' }, { category: 'x' }, { event_id: 9999 }]) assert.equal((await bride('POST', '/plan/ideas', { title: 'Bad', ...bad })).status, 400, JSON.stringify(bad));
+  assert.equal((await bride('POST', '/plan/ideas/batch', { rows: [{ title: 'Ok' }, { title: '' }] })).status, 400); assert.equal((await bride('GET', '/plan')).body.ideas.length, 1, 'all or nothing');
+  assert.equal((await guest('POST', '/plan/ideas', { title: 'x' })).status, 403);
+});
+
+test('a plan made before these features opens with its data intact', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wedding-prev-')), file = join(dir, 'p.db'); let d = openDb(file); seed(d);
+  for (const t of ['timeline', 'travel', 'songs', 'gallery', 'ideas']) d.raw.exec('DROP TABLE ' + t); d.raw.exec('ALTER TABLE wedding DROP COLUMN gallery_token'); d.raw.close();
+  for (let i = 0; i < 2; i++) { d = openDb(file); assert.equal(d.get('SELECT gallery_token g FROM wedding').g, null); assert.equal(d.get('SELECT COUNT(*) n FROM guests').n, 6); assert.equal(d.get('SELECT COUNT(*) n FROM travel').n, 0); d.raw.close(); }
+  rmSync(dir, { recursive: true, force: true });
 });
 
 test('login IDs are checked, and older email accounts still work', async () => {

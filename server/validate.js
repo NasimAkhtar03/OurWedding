@@ -56,6 +56,12 @@ const photos = (v) => {
   return JSON.stringify(v);
 };
 
+const onePhoto = (v) => { if (v && !uploadId.test(v)) throw bad('That photo could not be used.'); return v || ''; };
+const colors = (v) => {
+  if (!Array.isArray(v) || v.length > 6 || !v.every((c) => /^#[0-9a-f]{6}$/i.test(c))) throw bad('Choose up to 6 colors.');
+  return JSON.stringify(v);
+};
+
 export const FOODS = ['', 'veg', 'non-veg'];
 export const STATUSES = ['pending', 'accepted', 'declined'];
 
@@ -83,11 +89,26 @@ export const TABLES = {
     category: str('Category', 60, true), title: str('Item', 150, true), vendor: str('Vendor', 150),
     planned: num('Planned cost'), actual: num('Actual cost'), paid: num('Amount paid'), due_date: date('Due date'), from_catering: bool,
   },
+  timeline: {
+    title: str('What happens', 200, true), event_id: ref, time: (v) => { if (!v) throw bad('Choose a time.'); return time('Time')(v); }, next_day: bool,
+    owner: str('Who is responsible', 100), phone, notes: str('Notes', 1000), done: bool,
+  },
+  songs: { title: str('Song', 200, true), artist: str('Singer or film', 200), status: oneOf('Status', ['asked', 'yes', 'no']) },
+  ideas: {
+    title: str('Idea', 150, true), category: oneOf('Type', ['decor', 'flowers', 'colors', 'lighting', 'tables', 'other']), event_id: ref,
+    notes: str('Notes', 1000), photo: onePhoto, colors, chosen: bool,
+  },
   guests: {
     name: str('Guest name', 150, true), phone, side: oneOf('Side', ['bride', 'groom']), family_group: str('Family group', 100),
     party_size: num('Number of people', 50, true, 1), food: oneOf('Food preference', FOODS), allergies: str('Allergies', 500),
   },
 };
+// What guests may tell the couple about their own travel, and what only the couple may fill in.
+export const MY_TRAVEL = {
+  arrive_date: date('Arrival date'), arrive_time: time('Arrival time'), arrive_by: oneOf('way to travel', ['', 'flight', 'train', 'road']), arrive_at: str('Airport or station', 200),
+  leave_date: date('Departure date'), leave_time: time('Departure time'), needs_pickup: bool, needs_room: bool, note: str('Note', 500),
+};
+export const TRAVEL = { ...MY_TRAVEL, hotel: str('Hotel', 150), room: str('Room numbers', 60), pickup_by: str('Driver', 100), pickup_phone: phone, pickup_time: time('Pickup time') };
 export const WEDDING = {
   bride_name: str("Bride's name", 80, true), groom_name: str("Groom's name", 80, true), city: str('City', 80), style: str('Style', 200),
   colors: str('Colors', 200), guest_estimate: num('Approximate guests', 100000, true), total_budget: num('Budget'), welcome: str('Welcome message', 500),

@@ -15,7 +15,7 @@ export async function stores(directory) {
   const store = (name) => {
     const s = getStore({ name, siteID: 'local', token, apiURL: `http://localhost:${port}`, consistency: 'strong' });
     const set = (...a) => (writes = writes.catch(() => {}).then(async () => { const r = await s.set(...a); await new Promise((ok) => setTimeout(ok, 25)); return r; }));
-    return { get: (...a) => s.get(...a), getWithMetadata: (...a) => s.getWithMetadata(...a), set };
+    return { get: (...a) => s.get(...a), getWithMetadata: (...a) => s.getWithMetadata(...a), set, delete: (...a) => s.delete(...a) };
   };
   return { blobs, make: (log) => createHandler({ data: store('data'), photoStore: store('photos'), log }), data: store('data') };
 }

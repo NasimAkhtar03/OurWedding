@@ -5,6 +5,8 @@ const scryptAsync = promisify(scrypt);
 const OPTS = { N: 32768, r: 8, p: 2, maxmem: 128 * 1024 * 1024 };
 
 export const token = (n = 32) => randomBytes(n).toString('base64url');
+// The same photo always gets the same ID, so a repeated upload is not stored twice.
+export const photoId = (bytes) => createHash('sha256').update(bytes).digest('base64url').slice(0, 22);
 export const sha = (s) => createHash('sha256').update(String(s)).digest('hex');
 
 export async function hashPassword(pw) {

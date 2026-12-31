@@ -111,6 +111,22 @@ export function guestStatus(g) {
   return g.invites.some((i) => i.status === 'accepted') ? 'accepted' : 'declined';
 }
 
+// Steps of one event in order. Steps after midnight come last.
+export const timelineOf = (items, eventId) => items.filter((i) => i.event_id === eventId).sort((a, b) => a.next_day - b.next_day || a.time.localeCompare(b.time) || a.id - b.id);
+
+// A first hour-by-hour plan around the start and end of an event. Steps that would fall on the day before are left out.
+export function suggestTimeline(e) {
+  const mins = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+  const start = mins(e.start_time); let end = e.end_time ? mins(e.end_time) : start + 180;
+  if (end <= start) end += 1440;
+  return [
+    [start - 240, 'Decorator arrives and sets up', 'Decorator'], [start - 180, 'Sound, lights and power checked', 'Venue manager'], [start - 150, 'Hair, makeup and dressing begin', 'Makeup artist'],
+    [start - 120, 'Caterer sets up the kitchen and counters', 'Caterer'], [start - 60, 'Photographer arrives, family portraits', 'Photographer'], [start - 30, 'Welcome desk ready, guests greeted', ''],
+    [start, `${e.name} begins`, ''], [Math.round((start + (end - start) / 2) / 15) * 15, 'Food is served', 'Caterer'], [end - 30, 'Group photos and thank-yous', 'Photographer'],
+    [end, `${e.name} ends`, ''], [end + 30, 'Gifts and valuables collected', ''], [end + 60, 'Venue cleared and handed back', 'Venue manager'],
+  ].filter(([m]) => m >= 0 && m < 2880).map(([m, title, owner]) => ({ title, owner, time: `${String(Math.floor((m % 1440) / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`, next_day: m >= 1440 ? 1 : 0 }));
+}
+
 // Where a venue is on the map: the couple's own link, or a search for its name and address.
 export const mapLink = (v) => (/^https?:\/\//i.test(v.map_url || '') ? v.map_url : 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([v.name, v.address].filter(Boolean).join(', ')));
 

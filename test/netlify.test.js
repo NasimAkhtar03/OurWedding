@@ -68,6 +68,15 @@ test('links prepared in advance work once, on a new plan', async () => {
   cookie = saved; await s.blobs.stop(); rmSync(dir2, { recursive: true, force: true });
 });
 
+test('guest photos sent at the same moment on different copies are all kept, and deleting removes the file', async () => {
+  await call(0, 'POST', '/plan/gallery', { on: true }); const t = (await call(1, 'GET', '/plan')).body.wedding.gallery_token;
+  const send = (i) => copies[i % 3](new Request(`https://site.test/api/gallery/${t}?name=Guest${i}`, { method: 'POST', headers: { 'x-wedding': '1', 'content-type': 'image/jpeg' }, body: Buffer.concat([Buffer.from('ffd8ff', 'hex'), Buffer.from('photo ' + i)]) }), '1.2.3.4');
+  assert.deepEqual((await Promise.all([0, 1, 2, 3, 4, 5].map(send))).map((r) => r.status), Array(6).fill(200));
+  const g = (await call(2, 'GET', '/plan')).body.gallery; assert.equal(g.length, 6);
+  const file = (c) => copies[c](new Request('https://site.test/api/uploads/' + g[0].id, { headers: { cookie } }), '1.2.3.4'); assert.equal((await file(1)).status, 200);
+  assert.equal((await call(0, 'DELETE', '/plan/gallery/' + g[0].id)).status, 200); assert.equal((await file(2)).status, 404);
+});
+
 test('login limits hold across copies', async () => {
   const saved = cookie; let last;
   for (let i = 0; i < 9; i++) last = await call(i % 3, 'POST', '/login', { role: 'bride', login_id: 'b-user', password: 'nope' });

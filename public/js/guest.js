@@ -1,5 +1,7 @@
 import { html, useState, useEffect, api, toast, confetti, calm, save as download, useLive, photoUrl, Btn, Countdown, Petals } from './core.js';
 import { Invitation, MapButton } from './render.js';
+import { MyTravel } from './travel.js';
+import { MySongs } from './songs.js';
 import { Bismillah, Verse } from './verse.js';
 import { fmtDate, fmtTimes, eventStart, eventEnd, eventVenue, inviteContext, mapLink } from './shared/calc.js';
 
@@ -40,7 +42,10 @@ export function GuestArea({ onOut }) {
         <ol class="schedule">${events.map((e) => { const v = eventVenue(e, venues); return html`<li class="card" key=${e.id}><h3>${e.name}</h3><p class="when">${e.date ? fmtDate(e.date) : 'Date to be announced'}<br />${fmtTimes(e) || 'Time to be announced'}</p>${e.description && html`<p>${e.description}</p>`}
           <dl><dt>Venue</dt><dd>${v ? html`<strong>${v.name}</strong>${v.address && html`<br />${v.address}`}` : 'To be announced'}</dd>${e.dress_code && html`<dt>Dress code</dt><dd>${e.dress_code}</dd>`}</dl>
           ${v?.photos.length > 0 && html`<div class="photos">${v.photos.map((p, i) => html`<img src=${photoUrl(p)} alt=${`${v.name}, photo ${i + 1}`} loading="lazy" />`)}</div>`}
-          <div class="row">${v && html`<a class="btn" target="_blank" rel="noopener" href=${mapLink(v)}>Open map</a>`}${e.date && html`<${Btn} icon="cal" onClick=${() => download(new Blob([ics([e], venues, w)], { type: 'text/calendar' }), `${e.name}.ics`)}>Calendar file<//><a class="btn" target="_blank" rel="noopener" href=${google(e, v, w)}>Google Calendar</a>`}</div></li>`; })}</ol></section>`}
+          <div class="row">${v && html`<a class="btn" target="_blank" rel="noopener" href=${mapLink(v)}>Open map</a>`}${e.date && html`<${Btn} icon="cal" onClick=${() => download(new Blob([ics([e], venues, w)], { type: 'text/calendar' }), `${e.name}.ics`)}>Calendar file<//><a class="btn" target="_blank" rel="noopener" href=${google(e, v, w)}>Google Calendar</a>`}</div></li>`; })}</ol></section>
+      ${events.some((e) => e.status === 'accepted') && html`<${MyTravel} travel=${data.travel} load=${load} />`}
+      ${data.song_event && html`<${MySongs} songs=${data.songs} event=${data.song_event} load=${load} />`}`}
+    ${data.gallery && html`<section class="card my-photos"><h2>Share your photos</h2><p>Took some lovely pictures? Add them to our gallery.</p><a class="btn primary" href=${'#/photos/' + data.gallery}>Add photos</a></section>`}
     <footer><${Btn} kind="ghost" icon="out" onClick=${async () => { await api('POST', '/logout').catch(() => {}); onOut(); }}>Log out<//></footer></main>`;
 }
 
