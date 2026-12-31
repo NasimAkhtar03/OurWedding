@@ -21,7 +21,7 @@ if (!part) {
 const tmp = mkdtempSync(join(tmpdir(), 'wedding-test-')), shots = process.argv[2] || join(tmp, 'shots');
 mkdirSync(shots, { recursive: true });
 const PORT = String(3987 + 'ABC'.indexOf(part)), URL_ = `http://localhost:${PORT}`;
-const server = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT, PUBLIC_URL: URL_, DATA_DIR: join(tmp, 'data') } });
+const server = spawn(process.execPath, [process.env.NETLIFY_MODE ? 'test/netlify-local.mjs' : 'server/index.js'], { cwd: root, env: { ...process.env, PORT, PUBLIC_URL: URL_, DATA_DIR: join(tmp, 'data') } });
 let log = ''; server.stdout.on('data', (d) => (log += d)); server.stderr.on('data', (d) => { log += d; process.stderr.write(d); });
 while (!log.includes('Groom setup link')) await new Promise((r) => setTimeout(r, 50));
 const links = Object.fromEntries([...log.matchAll(/(Bride|Groom) setup link.*?: (\S+)/g)].map((m) => [m[1], m[2]]));
@@ -31,7 +31,7 @@ const problems = [], failed = [];
 let count = 0;
 async function person(mobile, extra = {}) {
   const c = await browser.newContext({ ...(mobile ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1360, height: 850 } }), acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'], ...extra });
-  const p = await c.newPage(); p.setDefaultTimeout(4000);
+  const p = await c.newPage(); p.setDefaultTimeout(process.env.NETLIFY_MODE ? 12000 : 4000);
   p.on('pageerror', (e) => problems.push('page error: ' + e.message));
   p.on('console', (m) => { if (m.type() === 'error' && !/status of 4\d\d/.test(m.text())) problems.push('console: ' + m.text()); });
   return p;

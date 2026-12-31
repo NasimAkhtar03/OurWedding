@@ -9,8 +9,9 @@
   },
   "scripts": {
     "start": "node server/index.js",
+    "build": "node server/build.js",
     "reset-link": "node server/reset-link.js",
-    "test": "node --test test/api.test.js",
+    "test": "node --test test/api.test.js test/netlify.test.js",
     "test:browser": "node test/browser.mjs"
   },
   "dependencies": {
@@ -19,6 +20,7 @@
     "@fontsource/great-vibes": "^6.0.3",
     "@fontsource/mulish": "^6.0.2",
     "@fontsource/playfair-display": "^6.0.2",
+    "@netlify/blobs": "^11.1.15",
     "express": "^5.3.0",
     "htm": "^3.1.1"
   },

@@ -1,23 +1,30 @@
 import express from 'express';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { token, sha, hashPassword, checkPassword, code, normCode, limiter } from './security.js';
 import { TABLES, WEDDING, STATUSES, FOODS, HttpError, bad, clean, cleanDesign, designPhotos, email as cleanEmail, text, uploadId } from './validate.js';
 import { removeSample, SAMPLE_TABLES } from './seed.js';
 import { warnings } from '../public/js/shared/calc.js';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DAY = 86400e3;
 const COOKIE = 'wedding_session';
 
-export function makeLink(db, role, kind, hours) {
+export function makeLink(db, role, kind, hours, keepOthers) {
   const t = token();
-  db.run('DELETE FROM links WHERE role=? OR expires_at<?', role, Date.now());
+  db.run('DELETE FROM links WHERE (role=? AND ?) OR expires_at<?', role, keepOthers ? 0 : 1, Date.now());
   db.insert('links', { hash: sha(t), role, kind, expires_at: Date.now() + hours * 3600e3 });
   return `/#/setup/${t}`;
 }
 
-export function createApp(db, { secure = false, trustProxy = false } = {}) {
+// Photos live in the database unless another store is given.
+const dbPhotos = (db) => ({
+  get: (id) => db.get('SELECT mime, bytes FROM uploads WHERE id=?', id),
+  put: (id, mime, bytes) => { db.insert('uploads', { id, mime, bytes, created_at: Date.now() }); },
+});
+
+// root: project folder, when this server also serves the pages. ipHeader: trusted header holding the visitor's address.
+// push: false where long-lived connections are not possible; browsers then check /version instead.
+// onSetupLink: called with a new private link while an account is still missing.
+export function createApp(db, { root, secure = false, trustProxy = false, ipHeader, push = true, version, photos = dbPhotos(db), onSetupLink } = {}) {
   const app = express();
   app.disable('x-powered-by');
   if (trustProxy) app.set('trust proxy', 1);
@@ -30,10 +37,12 @@ export function createApp(db, { secure = false, trustProxy = false } = {}) {
     });
     next();
   });
+  if (root) {
   const fresh = { setHeaders: (res) => res.set('Cache-Control', 'no-cache') };
-  app.use('/vendor/fonts', express.static(join(ROOT, 'node_modules/@fontsource'), { maxAge: '30d' }));
-  app.get('/vendor/preact.js', (_, res) => res.sendFile(join(ROOT, 'node_modules/htm/preact/standalone.module.js')));
-  app.use(express.static(join(ROOT, 'public'), fresh));
+  app.use('/vendor/fonts', express.static(join(root, 'node_modules/@fontsource'), { maxAge: '30d' }));
+  app.get('/vendor/preact.js', (_, res) => res.sendFile(join(root, 'node_modules/htm/preact/standalone.module.js')));
+  app.use(express.static(join(root, 'public'), fresh));
+  }
   app.get('/healthz', (_, res) => res.send('ok'));
 
   const api = express.Router();
@@ -56,10 +65,12 @@ export function createApp(db, { secure = false, trustProxy = false } = {}) {
 
   // ---------- live updates ----------
   const streams = new Set();
-  const changed = () => { for (const s of streams) s.res.write('data: changed\n\n'); };
+  let changes = 0;
+  const changed = () => { changes++; for (const s of streams) s.res.write('data: changed\n\n'); };
   const dropStreams = (test) => { for (const s of streams) if (test(s)) { s.res.end(); streams.delete(s); } };
   api.get('/stream', (req, res) => {
     if (!req.session) throw new HttpError(401, 'Please log in.');
+    if (!push) return res.status(204).end();
     res.set({ 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' });
     res.flushHeaders();
     res.write('retry: 3000\n\n');
@@ -67,6 +78,11 @@ export function createApp(db, { secure = false, trustProxy = false } = {}) {
     streams.add(s);
     const ping = setInterval(() => res.write(': ping\n\n'), 25000);
     req.on('close', () => { clearInterval(ping); streams.delete(s); });
+  });
+
+  api.get('/version', (req, res) => {
+    if (!req.session) throw new HttpError(401, 'Please log in.');
+    res.json({ v: version ? version() : String(changes) });
   });
 
   const json = express.json({ limit: '1mb' });
@@ -79,7 +95,8 @@ export function createApp(db, { secure = false, trustProxy = false } = {}) {
     db.insert('sessions', { hash: sha(t), expires_at: Date.now() + days * DAY, ...ids });
     res.cookie(COOKIE, t, { httpOnly: true, sameSite: 'lax', secure, maxAge: days * DAY, path: '/' });
   };
-  const ipTries = limiter(40, 15 * 60e3), accountTries = limiter(8, 15 * 60e3);
+  const ipTries = limiter(db, 'ip', 40, 15 * 60e3), accountTries = limiter(db, 'account', 8, 15 * 60e3);
+  const ip = (req) => (ipHeader ? req.get(ipHeader) : req.ip) || 'unknown';
   const guard = (...pairs) => {
     if (pairs.some(([l, k]) => l.blocked(k))) throw new HttpError(429, 'Too many attempts. Please wait 15 minutes and try again.');
   };
@@ -97,6 +114,11 @@ export function createApp(db, { secure = false, trustProxy = false } = {}) {
     const w = db.get('SELECT bride_name, groom_name, city FROM wedding');
     const e = db.get('SELECT date, start_time FROM events WHERE is_main=1');
     const roles = db.all('SELECT role FROM users').map((u) => u.role);
+    if (onSetupLink) for (const role of ['bride', 'groom']) {
+      // At most one new link per role every 10 minutes; earlier ones keep working until used or expired.
+      if (roles.includes(role) || db.get('SELECT 1 FROM links WHERE role=? AND expires_at>?', role, Date.now() + 72 * 3600e3 - 600e3)) continue;
+      onSetupLink(role, makeLink(db, role, 'setup', 72, true));
+    }
     res.json({ ...w, date: e?.date || '', start_time: e?.start_time || '', ready: roles, me: req.user ? { role: req.user.role } : req.guest ? { role: 'guest' } : null });
   });
 
@@ -132,10 +154,10 @@ export function createApp(db, { secure = false, trustProxy = false } = {}) {
   });
   api.post('/login', async (req, res) => {
     const mail = String(req.body?.email || '').trim().toLowerCase().slice(0, 200);
-    guard([ipTries, req.ip], [accountTries, mail]);
+    guard([ipTries, ip(req)], [accountTries, mail]);
     const u = db.get('SELECT * FROM users WHERE email=? AND role=?', mail, String(req.body?.role));
     if (!(await checkPassword(String(req.body?.password || '').slice(0, 200), u?.password))) {
-      ipTries.hit(req.ip); accountTries.hit(mail);
+      ipTries.hit(ip(req)); accountTries.hit(mail);
       throw new HttpError(401, 'The email or password is not right for this account.');
     }
     accountTries.clear(mail);
@@ -144,11 +166,11 @@ export function createApp(db, { secure = false, trustProxy = false } = {}) {
   });
   api.post('/recover', async (req, res) => {
     const mail = String(req.body?.email || '').trim().toLowerCase().slice(0, 200);
-    guard([ipTries, req.ip], [accountTries, 'r:' + mail]);
+    guard([ipTries, ip(req)], [accountTries, 'r:' + mail]);
     const pw = password(req.body?.password);
     const c = String(req.body?.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/(.{5})(?=.)/g, '$1-');
     const row = db.get('SELECT r.id, r.user_id, u.role FROM recovery_codes r JOIN users u ON u.id=r.user_id WHERE r.hash=? AND u.email=?', sha(c), mail);
-    if (!row) { ipTries.hit(req.ip); accountTries.hit('r:' + mail); throw new HttpError(401, 'That email and reset code do not match.'); }
+    if (!row) { ipTries.hit(ip(req)); accountTries.hit('r:' + mail); throw new HttpError(401, 'That email and reset code do not match.'); }
     // Claim the code before hashing so it can only ever be used once.
     if (!db.run('DELETE FROM recovery_codes WHERE id=?', row.id).changes) throw new HttpError(401, 'That reset code has already been used.');
     db.update('users', row.user_id, { password: await hashPassword(pw) });
@@ -157,9 +179,9 @@ export function createApp(db, { secure = false, trustProxy = false } = {}) {
     res.json({ role: row.role });
   });
   api.post('/guest-login', (req, res) => {
-    guard([ipTries, req.ip]);
+    guard([ipTries, ip(req)]);
     const g = db.get('SELECT id FROM guests WHERE code=?', normCode(req.body?.code));
-    if (!g) { ipTries.hit(req.ip); throw new HttpError(401, 'We could not find that invite code. Please check it and try again.'); }
+    if (!g) { ipTries.hit(ip(req)); throw new HttpError(401, 'We could not find that invite code. Please check it and try again.'); }
     start(res, { guest_id: g.id }, 180);
     res.json({ role: 'guest' });
   });
@@ -171,19 +193,19 @@ export function createApp(db, { secure = false, trustProxy = false } = {}) {
   // ---------- photos ----------
   const parse = (r, ...keys) => { for (const k of keys) r[k] = JSON.parse(r[k]); return r; };
   const liveDesign = () => { const d = db.get('SELECT design FROM designs WHERE is_live=1'); return d && JSON.parse(d.design); };
-  const sendPhoto = (res, id) => {
-    const p = uploadId.test(id) && db.get('SELECT mime, bytes FROM uploads WHERE id=?', id);
+  const sendPhoto = async (res, id) => {
+    const p = uploadId.test(id) && await photos.get(id);
     if (!p) throw new HttpError(404, 'Photo not found.');
     res.set({ 'Content-Type': p.mime, 'Cache-Control': 'private, max-age=86400' }).end(Buffer.from(p.bytes));
   };
-  api.get('/uploads/:id', (req, res) => {
+  api.get('/uploads/:id', async (req, res) => {
     const id = req.params.id;
     if (req.guest) {
       const d = liveDesign();
       const allowed = [...(d ? designPhotos(d) : []), ...guestEvents(req.guest.id).venues.flatMap((v) => v.photos)];
       if (!allowed.includes(id)) throw new HttpError(404, 'Photo not found.');
     } else if (!req.user) throw new HttpError(401, 'Please log in.');
-    sendPhoto(res, id);
+    await sendPhoto(res, id);
   });
 
   // ---------- public invitation link (no guest details) ----------
@@ -197,11 +219,11 @@ export function createApp(db, { secure = false, trustProxy = false } = {}) {
     const events = db.all('SELECT * FROM events WHERE is_main=1').map(publicEvent);
     res.json({ wedding: publicWedding(w), events, venues: publicVenues(events), design: liveDesign() || null });
   });
-  api.get('/shared/:token/photo/:id', (req, res) => {
+  api.get('/shared/:token/photo/:id', async (req, res) => {
     shared(req.params.token);
     const d = liveDesign();
     if (!d || !designPhotos(d).includes(req.params.id)) throw new HttpError(404, 'Photo not found.');
-    sendPhoto(res, req.params.id);
+    await sendPhoto(res, req.params.id);
   });
 
   // ---------- guest area: only ever this guest's own data ----------
@@ -417,14 +439,14 @@ export function createApp(db, { secure = false, trustProxy = false } = {}) {
   });
 
   api.post('/uploads', (req, res, next) => { if (!req.user) throw new HttpError(403, 'Only the bride and groom can add photos.'); next(); },
-    express.raw({ type: () => true, limit: '5mb' }), (req, res) => {
+    express.raw({ type: () => true, limit: '4mb' }), async (req, res) => {
       const b = req.body;
       if (!Buffer.isBuffer(b)) throw bad('No photo received.');
       const mime = b.subarray(0, 3).toString('hex') === 'ffd8ff' ? 'image/jpeg' : b.subarray(0, 8).toString('hex') === '89504e470d0a1a0a' ? 'image/png'
         : b.subarray(0, 4).toString() === 'RIFF' && b.subarray(8, 12).toString() === 'WEBP' ? 'image/webp' : null;
       if (!mime) throw bad('Please choose a JPEG, PNG or WebP photo.');
       const id = token(16);
-      db.insert('uploads', { id, mime, bytes: b, created_at: Date.now() });
+      await photos.put(id, mime, b);
       res.json({ id });
     });
 

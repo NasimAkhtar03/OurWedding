@@ -1,4 +1,5 @@
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { openDb } from './db.js';
 import { seed } from './seed.js';
 import { createApp, makeLink } from './app.js';
@@ -9,7 +10,7 @@ const secure = base.startsWith('https://');
 const db = openDb(join(process.env.DATA_DIR || 'data', 'wedding.db'));
 seed(db);
 
-const app = createApp(db, { secure, trustProxy: process.env.TRUST_PROXY === '1' });
+const app = createApp(db, { root: join(dirname(fileURLToPath(import.meta.url)), '..'), secure, trustProxy: process.env.TRUST_PROXY === '1' });
 app.listen(port, () => {
   console.log(`\nWedding site running at ${base}`);
   // Only the person who can see this log can create the two accounts.

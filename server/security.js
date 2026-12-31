@@ -31,16 +31,16 @@ export function normCode(s) {
   return c.replace(/(.{5})(?=.)/g, '$1-');
 }
 
-export function limiter(max, windowMs) {
-  const hits = new Map();
-  setInterval(() => { const now = Date.now(); for (const [k, v] of hits) if (v.until < now) hits.delete(k); }, 60000).unref();
+// Counts failed tries in the database, so limits hold across restarts and across several copies of the server.
+export function limiter(db, name, max, windowMs) {
+  const id = (key) => sha(name + ':' + key);
   return {
-    blocked(key) { const h = hits.get(key); return !!h && h.until > Date.now() && h.n >= max; },
+    blocked: (key) => !!db.get('SELECT 1 FROM attempts WHERE key=? AND until>? AND n>=?', id(key), Date.now(), max),
     hit(key) {
-      const h = hits.get(key);
-      if (!h || h.until < Date.now()) hits.set(key, { n: 1, until: Date.now() + windowMs });
-      else h.n++;
+      const now = Date.now();
+      db.run('DELETE FROM attempts WHERE until<=?', now);
+      db.run('INSERT INTO attempts VALUES (?,1,?) ON CONFLICT DO UPDATE SET n=n+1', id(key), now + windowMs);
     },
-    clear(key) { hits.delete(key); },
+    clear: (key) => db.run('DELETE FROM attempts WHERE key=?', id(key)),
   };
 }

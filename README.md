@@ -7,25 +7,22 @@ Double-click **Start website.cmd**. The window shows two private setup links, on
 
 All data is in `data/wedding.db`. To back up, stop the site and copy the `data` folder.
 
-## Put it online
-Use any host that runs a Dockerfile **and offers a permanent disk**. Run a single copy of the app.
+## Online with Netlify
+`netlify.toml` holds all the settings. Every push to the `main` branch updates the site.
 
-1. Deploy this folder. Attach a permanent disk at `/data`.
-2. Set `PUBLIC_URL` to the site's full https address. This also turns on secure cookies.
-3. Open the host's log to find the two setup links.
-4. Turn on the host's disk backups.
+- Only `dist/` is public. It is made by `npm run build`.
+- The server runs as a Netlify function (`netlify/functions/api.mjs`).
+- Data is stored in Netlify Blobs: the plan in `wedding-data`, photos in `wedding-photos`. It stays in place when the site is updated. Preview deploys use separate stores.
+- The first save of each day is kept in `wedding-data` as `backup/YYYY-MM-DD`.
 
-| Setting | Meaning | Default |
-|---|---|---|
-| `PUBLIC_URL` | Address people use | `http://localhost:3000` |
-| `PORT` | Port to listen on | `3000` |
-| `DATA_DIR` | Folder for the database | `data` (`/data` in Docker) |
-| `TRUST_PROXY` | `1` when behind a host's proxy, so login limits count real visitors | off (`1` in Docker) |
+**First-time setup:** open the site once. Then in Netlify, open the logs of the `api` function to find the Bride and Groom setup links. They last 3 days. If they expire, open the site again for new ones.
 
 Anything saved on this computer does not move online by itself.
 
-## Lost password
-Use a saved reset code on the login page. If those are lost too, run `npm run reset-link bride` (or `groom`) where the site is running, and open the link it prints.
+## Online with a normal server
+Any host that runs the `Dockerfile` and offers a permanent disk at `/data` also works. Set `PUBLIC_URL` to the full https address, run one copy only, and find the setup links in the host's log.
 
+## Lost password
+Use a saved reset code on the login page. On a normal server, `npm run reset-link bride` (or `groom`) also prints a new link. That command does not reach data stored on Netlify, so keep the reset codes safe.
 ## Tests
 `npm test` checks the server and permissions. `npm run test:browser` uses Microsoft Edge to test all three roles on desktop and mobile. Both use temporary databases.

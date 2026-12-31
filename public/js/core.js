@@ -33,10 +33,18 @@ export function useLive(path, onAuthLost) {
     let t, opened = false;
     es.onmessage = () => { clearTimeout(t); t = setTimeout(load, 80); };
     es.onopen = () => { if (opened) load(); opened = true; };
-    es.onerror = () => { if (es.readyState === EventSource.CLOSED) load(); };
+    // Some hosts cannot hold a connection open. Then we ask for news every few seconds, less often when idle.
+    let timer, seen, used = Date.now();
+    const active = () => { used = Date.now(); };
+    const check = async () => {
+      if (!document.hidden) try { const { v } = await api('GET', '/version'); if (seen !== undefined && v !== seen) load(); seen = v; } catch (e) { if (e.status === 401) load(); }
+      timer = setTimeout(check, Date.now() - used < 120000 ? 5000 : 30000);
+    };
+    es.onerror = () => { if (es.readyState === EventSource.CLOSED && !timer) { timer = 1; load(); check(); } };
+    addEventListener('pointerdown', active); addEventListener('keydown', active);
     const back = () => { if (!document.hidden) load(); };
     document.addEventListener('visibilitychange', back);
-    return () => { es.close(); clearTimeout(t); document.removeEventListener('visibilitychange', back); };
+    return () => { es.close(); clearTimeout(t); clearTimeout(timer); timer = 1; removeEventListener('pointerdown', active); removeEventListener('keydown', active); document.removeEventListener('visibilitychange', back); };
   }, [load]);
   return { data, error, load };
 }

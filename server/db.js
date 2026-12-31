@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS recovery_codes (
   id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, hash TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS links (
   hash TEXT PRIMARY KEY, role TEXT NOT NULL, kind TEXT NOT NULL, expires_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS attempts (key TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS uploads (
   id TEXT PRIMARY KEY, mime TEXT NOT NULL, bytes BLOB NOT NULL, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS venues (
@@ -64,13 +65,19 @@ CREATE TABLE IF NOT EXISTS designs (
   is_live INTEGER NOT NULL DEFAULT 0, sample INTEGER NOT NULL DEFAULT 0);
 `;
 
-export function openDb(path) {
+// journal 'WAL' suits a normal server. 'DELETE' keeps everything in one file, so it can be copied to cloud storage.
+export function openDb(path, journal = 'WAL') {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
-  const raw = new DatabaseSync(path);
-  raw.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
-  raw.exec(SCHEMA);
+  let raw;
+  const open = () => {
+    raw = new DatabaseSync(path);
+    raw.exec(`PRAGMA journal_mode = ${journal}; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;`);
+    raw.exec(SCHEMA);
+  };
+  open();
   const db = {
-    raw,
+    get raw() { return raw; },
+    open,
     all: (sql, ...p) => raw.prepare(sql).all(...p).map((r) => ({ ...r })),
     get: (sql, ...p) => { const r = raw.prepare(sql).get(...p); return r && { ...r }; },
     run: (sql, ...p) => raw.prepare(sql).run(...p),
