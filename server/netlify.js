@@ -11,6 +11,10 @@ import { createApp } from './app.js';
 
 const KEY = 'wedding.db', IP = 'x-visitor-ip', TRIES = 8;
 
+// Netlify gives the function a new, short-lived storage token on each visit, and a store keeps the token it was opened
+// with. So the store is opened again for every call; one that is kept stops working when its token expires.
+export const freshStore = (open) => Object.fromEntries(['get', 'getWithMetadata', 'set', 'delete'].map((m) => [m, (...a) => open()[m](...a)]));
+
 export function createHandler({ data, photoStore, firstLinks = [], log = console.log }) {
   const file = join(mkdtempSync(join(tmpdir(), 'wedding-')), KEY);
   let db, etag, server, base, links = [], backedUp, step = '';
@@ -90,7 +94,7 @@ export function createHandler({ data, photoStore, firstLinks = [], log = console
   }
 
   // Names the failing step and the kind of error, never its message, so a fault can be traced without exposing data.
-  const fault = (e) => [step, e?.name, e?.code ?? e?.cause?.code, e?.errcode, /\b(\d{3}) status code/.exec(e?.message)?.[1]].filter(Boolean).join(' ').replace(/[^\w .-]/g, '').slice(0, 120);
+  const fault = (e) => [step, e?.name, e?.code ?? e?.cause?.code, e?.errcode, e?.status, /\b(\d{3}) status code/.exec(e?.message)?.[1]].filter(Boolean).join(' ').replace(/[^\w .-]/g, '').slice(0, 120);
 
   // One request at a time per copy, because they share one local file.
   let queue = Promise.resolve();

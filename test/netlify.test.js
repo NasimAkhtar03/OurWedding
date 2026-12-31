@@ -4,6 +4,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { stores } from './netlify-local.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'wedding-blobs-'));
@@ -75,6 +77,22 @@ test('guest photos sent at the same moment on different copies are all kept, and
   const g = (await call(2, 'GET', '/plan')).body.gallery; assert.equal(g.length, 6);
   const file = (c) => copies[c](new Request('https://site.test/api/uploads/' + g[0].id, { headers: { cookie } }), '1.2.3.4'); assert.equal((await file(1)).status, 200);
   assert.equal((await call(0, 'DELETE', '/plan/gallery/' + g[0].id)).status, 200); assert.equal((await file(2)).status, 404);
+});
+
+test('the real function uses the newest storage token on every visit, because Netlify tokens expire', async () => {
+  const dir3 = mkdtempSync(join(tmpdir(), 'wedding-token-'));
+  // Runs in its own process, as the function never closes by itself.
+  const script = `
+    import { BlobsServer } from '@netlify/blobs/server';
+    const blobs = new BlobsServer({ directory: process.env.DIR, token: 'valid' }), { port } = await blobs.start();
+    const use = (token) => { globalThis.netlifyBlobsContext = Buffer.from(JSON.stringify({ apiURL: 'http://localhost:' + port, siteID: 'local', token })).toString('base64'); };
+    use('expired'); const { default: fn } = await import('./netlify/functions/api.mjs');
+    const visit = async () => { const r = await fn(new Request('https://site.test/api/public'), { ip: '1.2.3.4' }); return r.status + (r.headers.get('x-fault') ? ' ' + r.headers.get('x-fault') : ''); };
+    const seen = [await visit()]; use('valid'); seen.push(await visit()); use('expired'); seen.push(await visit()); use('valid'); seen.push(await visit());
+    console.log('RESULT' + JSON.stringify(seen)); process.exit(0);`;
+  const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', script], { env: { ...process.env, DIR: dir3 }, timeout: 30000 });
+  const seen = JSON.parse(stdout.split('RESULT')[1]); rmSync(dir3, { recursive: true, force: true });
+  assert.deepEqual(seen.map((s) => s.slice(0, 3)), ['503', '200', '503', '200'], seen.join(' | '));
 });
 
 test('login limits hold across copies', async () => {

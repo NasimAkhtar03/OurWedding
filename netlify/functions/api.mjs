@@ -1,5 +1,5 @@
 import { getStore } from '@netlify/blobs';
-import { createHandler } from '../../server/netlify.js';
+import { createHandler, freshStore } from '../../server/netlify.js';
 
 // Change this number to start again with an empty plan. Data from earlier numbers stays in Netlify Blobs, unused.
 const RESET = 2;
@@ -15,8 +15,8 @@ export default (req, context) => {
   const suffix = context.deploy?.context === 'production' ? '-' + RESET : '-preview-' + RESET;
   handler ??= createHandler({
     firstLinks,
-    data: getStore({ name: 'wedding-data' + suffix, consistency: 'strong' }),
-    photoStore: getStore({ name: 'wedding-photos' + suffix, consistency: 'strong' }),
+    data: freshStore(() => getStore({ name: 'wedding-data' + suffix, consistency: 'strong' })),
+    photoStore: freshStore(() => getStore({ name: 'wedding-photos' + suffix, consistency: 'strong' })),
   });
   return handler(req, context.ip);
 };
