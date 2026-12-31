@@ -13,7 +13,7 @@ const KEY = 'wedding.db', IP = 'x-visitor-ip', TRIES = 8;
 
 export function createHandler({ data, photoStore, firstLinks = [], log = console.log }) {
   const file = join(mkdtempSync(join(tmpdir(), 'wedding-')), KEY);
-  let db, etag, server, base, links = [], backedUp;
+  let db, etag, server, base, links = [], backedUp, step = '';
 
   const photos = {
     async get(id) { const p = await photoStore.getWithMetadata(id, { type: 'arrayBuffer' }); return p && { mime: p.metadata.mime, bytes: Buffer.from(p.data) }; },
@@ -68,12 +68,16 @@ export function createHandler({ data, photoStore, firstLinks = [], log = console
     for (const h of ['cookie', 'content-type', 'x-wedding']) if (req.headers.get(h)) headers[h] = req.headers.get(h);
     for (let i = 0; i < TRIES; i++) {
       if (i) await new Promise((r) => setTimeout(r, Math.random() * 120 * i));
+      step = 'load';
       await refresh();
+      step = 'start';
       if (!server) await listen();
+      step = 'answer';
       links = [];
       const isNew = !etag, before = total();
       const r = await fetch(base + url.pathname + url.search, { method: req.method, headers, body });
       const out = await r.arrayBuffer();
+      step = 'save';
       if ((isNew || total() !== before) && !(await store())) { forget(); continue; }
       for (const [role, path] of links) log(`${role === 'bride' ? 'Bride' : 'Groom'} setup link (private, works once): ${url.origin}${path}`);
       const h = new Headers();
@@ -84,13 +88,17 @@ export function createHandler({ data, photoStore, firstLinks = [], log = console
     return Response.json({ error: 'The site is busy. Please try again.' }, { status: 503 });
   }
 
+  // Names the failing step and the kind of error, never its message, so a fault can be traced without exposing data.
+  const fault = (e) => [step, e?.name, e?.code ?? e?.cause?.code, e?.errcode, /\b(\d{3}) status code/.exec(e?.message)?.[1]].filter(Boolean).join(' ').replace(/[^\w .-]/g, '').slice(0, 120);
+
   // One request at a time per copy, because they share one local file.
   let queue = Promise.resolve();
   const handler = (req, ip) => {
     const job = queue.then(() => run(req, ip)).catch((e) => {
       console.error(e);
+      const reason = fault(e);
       try { forget(); } catch { db = null; etag = undefined; }
-      return Response.json({ error: 'Something went wrong. Please try again.' }, { status: 503 });
+      return Response.json({ error: 'Something went wrong. Please try again.' }, { status: 503, headers: { 'x-fault': reason } });
     });
     queue = job;
     return job;
