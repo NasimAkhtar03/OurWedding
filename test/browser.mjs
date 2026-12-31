@@ -48,7 +48,7 @@ const bride = await person(false), groom = await person(true), guest = await per
 let code, code2;
 
 await step('A', 'landing page: hero, three cards, no login needed', async () => {
-  await bride.goto(URL_); await bride.locator('.hero h1').waitFor(); assert.equal(await bride.locator('.door').count(), 3); await bride.locator('.verse .ayah').waitFor(); assert.ok(await bride.evaluate(() => document.fonts.check('30px "Amiri Quran"', 'بسم')), 'Quran font loaded');
+  await bride.goto(URL_); await bride.locator('.hero h1').waitFor(); assert.equal(await bride.locator('.door').count(), 3); await bride.locator('.verse .ayah').waitFor(); assert.ok(await bride.evaluate(() => document.fonts.load('30px "Amiri Quran"', 'بسم').then((l) => l.length > 0 && l.every((x) => x.status === 'loaded'))), 'Quran font loaded');
   await bride.waitForTimeout(1600); await shot(bride, 'landing-desktop');
   await guest.goto(URL_); await guest.waitForTimeout(1600); await shot(guest, 'landing-mobile'); await noOverflow(guest, 'landing');
 });
@@ -162,7 +162,7 @@ await step('B', 'guest on mobile: code login, envelope, live details, RSVP', asy
   await noOverflow(guest, 'guest area'); await guest.waitForTimeout(3300); await shot(guest, 'guest-mobile');
 });
 await step('B', 'RSVP reaches the couple: guest list, dashboard and catering', async () => {
-  await visit(bride, 'guests'); const row = bride.locator('.guests li', { hasText: 'Leela Rao' }); await row.getByText('Sangeet: 2 coming').waitFor(); await row.getByText('Allergies: Cashews').waitFor();
+  await visit(bride, 'guests'); const row = bride.locator('.guests li', { hasText: 'Leela Rao' }); await row.getByText('Sangeet: 2 coming').waitFor(); await row.getByText('Allergies: Cashews').waitFor(); await row.getByText('So happy for you both!').waitFor(); await shot(bride, 'guests-replied-desktop');
   await visit(bride, 'catering'); const cells = await bride.locator('table.data tr', { hasText: 'Sangeet' }).locator('td').allTextContents(); assert.equal(cells[2], '10'); assert.equal(cells[4], '₹9,500');
   await visit(bride, 'home'); await bride.getByText('So happy for you both!').waitFor(); await shot(bride, 'dashboard-desktop');
 });
