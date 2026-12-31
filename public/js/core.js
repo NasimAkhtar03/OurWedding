@@ -68,7 +68,7 @@ export function useRoute() {
 // ---------- feedback ----------
 const clearErrors = () => document.querySelectorAll('#toasts .error').forEach((e) => e.remove());
 export function toast(text, isError) {
-  clearErrors(); // an old problem should not linger beside a newer message
+  document.getElementById('toasts').replaceChildren(); // one message at a time
   const box = document.getElementById('toasts');
   const el = document.createElement('div');
   el.className = 'toast' + (isError ? ' error' : '');
@@ -118,6 +118,8 @@ export const Icon = ({ n }) => html`<svg class="icon" viewBox="0 0 24 24" aria-h
 export const Btn = ({ icon, kind = '', children, label, ...p }) => html`<button type="button" class=${`btn ${kind} ${children ? '' : 'only'}`} aria-label=${label} title=${label} ...${p}>${icon && html`<${Icon} n=${icon} />`}${children}</button>`;
 export const Empty = ({ title, text, children }) => html`<div class="empty"><svg viewBox="0 0 80 80" aria-hidden="true">${[0, 60, 120, 180, 240, 300].map((a) => html`<ellipse cx="40" cy="22" rx="9" ry="16" transform=${`rotate(${a} 40 40)`} />`)}<circle cx="40" cy="40" r="7" /></svg><h3>${title}</h3><p>${text}</p>${children}</div>`;
 export const Sample = ({ on }) => (on ? html`<span class="tag sample">Sample</span>` : null);
+// Stops a made-up venue from being sent to real guests by accident
+export const SampleVenue = () => { const v = usePlan().plan.venues.find((x) => x.is_final && x.sample); return v ? html`<div class="notice warn"><p>Your final venue, ${v.name}, is sample data. Choose your real venue before you share, or guests will see this one.</p></div>` : null; };
 export const Head = ({ title, text, children }) => html`<header class="page-head"><div><h1>${title}</h1>${text && html`<p>${text}</p>`}</div><div class="row">${children}</div></header>`;
 
 export function Modal({ title, onClose, children, wide }) {

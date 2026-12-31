@@ -1,4 +1,4 @@
-import { html, useState, usePlan, useAct, ask, toast, copy, save as download, waLink, inviteUrl, Btn, Icon, Head, Modal, Form, Empty, Sample } from './core.js';
+import { html, useState, usePlan, useAct, SampleVenue, ask, toast, copy, save as download, waLink, inviteUrl, Btn, Icon, Head, Modal, Form, Empty, Sample } from './core.js';
 import { guestStatus, headcount } from './shared/calc.js';
 import { guestsToCsv, csvToGuests } from './csv.js';
 
@@ -70,6 +70,6 @@ function ShareInvite({ g, onClose }) {
   const msg = `Dear ${g.name},\n\n${w.bride_name || 'Bride'} & ${w.groom_name || 'Groom'} would love you to join their wedding celebrations. Open your personal invitation and reply here:\n${inviteUrl(g)}\n\nYour invite code: ${g.code}`;
   const renew = async () => { if (await ask({ title: 'Make a new code?', text: `The old link and code for ${g.name} will stop working straight away.`, yes: 'Make new code' })) act('POST', `/plan/guests/${g.id}/new-code`, {}, 'New code ready'); };
   return html`<${Modal} title=${`Invite ${g.name}`} onClose=${onClose}>${!g.invites.length && html`<div class="notice warn"><p>This guest is not invited to any events yet. Edit the guest to choose events first.</p></div>`}
-    <p class="big-code">${g.code}</p><p class="muted">Anyone with this link can reply for ${g.name}, so send it only to them.</p><p class="linkbox">${inviteUrl(g)}</p>
+    <${SampleVenue} /><p class="big-code">${g.code}</p><p class="muted">Anyone with this link can reply for ${g.name}, so send it only to them.</p><p class="linkbox">${inviteUrl(g)}</p>
     <div class="row"><a class="btn primary" target="_blank" rel="noopener" href=${waLink(msg, g.phone)}>Send on WhatsApp</a><${Btn} icon="copy" onClick=${() => copy(msg, 'Message copied')}>Copy message<//><${Btn} icon="copy" onClick=${() => copy(inviteUrl(g), 'Link copied')}>Copy link<//><${Btn} kind="ghost" onClick=${renew}>Make a new code<//></div><//>`;
 }

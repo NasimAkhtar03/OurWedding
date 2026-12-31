@@ -168,10 +168,10 @@ export async function toPdf(...a) {
   return new Blob(parts, { type: 'application/pdf' });
 }
 
-export function Invitation({ design, ctx, photo, onHeights, editing }) {
+export function Invitation({ design, ctx, photo, onHeights, editing, scale = 1.5 }) {
   const ref = useRef(), [, redraw] = useState(0);
   useEffect(() => { let on = true; ready(design, photo).then(() => on && redraw((n) => n + 1)); return () => { on = false; }; }, [JSON.stringify(design)]);
-  useEffect(() => { const c = ref.current.getContext('2d'); c.setTransform(1.5, 0, 0, 1.5, 0, 0); const h = draw(c, design, ctx, photo, editing); onHeights?.(h); });
+  useEffect(() => { const c = ref.current.getContext('2d'); c.setTransform(scale, 0, 0, scale, 0, 0); const h = draw(c, design, ctx, photo, editing); onHeights?.(h); });
   const words = design.elements.filter((e) => e.type === 'text').map((e) => fillText(e.text, ctx)).join('. ');
-  return html`<canvas ref=${ref} class="invitation" width=${W * 1.5} height=${H * 1.5} role="img" aria-label=${'Invitation: ' + words}></canvas>`;
+  return html`<canvas ref=${ref} class="invitation" width=${W * scale} height=${H * scale} role="img" aria-label=${'Invitation: ' + words}></canvas>`;
 }

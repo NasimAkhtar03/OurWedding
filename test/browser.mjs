@@ -41,7 +41,7 @@ const step = async (parts, name, fn, vital) => { if (!parts.includes(part)) retu
 const shot = (p, n, fullPage = true) => p.screenshot({ path: join(shots, n + '.png'), fullPage });
 const btn = (p, name, o = {}) => p.getByRole('button', { name, ...o });
 const toast = (p, t) => p.locator('.toast', { hasText: t }).last().waitFor();
-const noOverflow = async (p, n) => { const w = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]); assert.ok(w[0] <= w[1] + 1, `${n} is wider than the screen: ${w}`); };
+const noOverflow = async (p, n) => { const w = await p.evaluate(() => [document.documentElement.scrollWidth]); w.push(p.viewportSize().width); /* not innerWidth: phones widen it to fit overflowing pages */ assert.ok(w[0] <= w[1] + 1, `${n} is wider than the screen: ${w}`); };
 const visit = async (p, s) => { await p.goto(`${URL_}/#/plan/${s}`); await p.locator('.work').waitFor(); await p.waitForTimeout(350); };
 
 const bride = await person(false), groom = await person(true), guest = await person(true), guestDesk = await person(false);

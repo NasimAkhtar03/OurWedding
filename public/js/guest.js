@@ -28,7 +28,7 @@ export function GuestArea({ onOut }) {
   const { wedding: w, guest: g, events, venues, design } = data;
   const main = events.find((e) => e.is_main) || events[0], names = `${w.bride_name || 'Bride'} & ${w.groom_name || 'Groom'}`;
   const card = design ? html`<${Invitation} design=${design} ctx=${inviteContext({ ...data, guestName: g.name })} photo=${photoUrl} />` : html`<div class="plain-invite"><h2>${names}</h2></div>`;
-  if (!gone) return html`<main class="envelope-page"><${Petals} /><h1>${g.name}, this is for you</h1><button class=${'envelope' + (open ? ' open' : '')} aria-label="Open your invitation" onClick=${() => setOpen(true)}><span class="env-back"></span><span class="env-card">${card}</span><span class="env-front"></span><span class="env-flap"></span><span class="seal">${(w.bride_name || 'B')[0]}${(w.groom_name || 'G')[0]}</span></button><p>${open ? 'Opening…' : 'Tap the envelope to open it'}</p></main>`;
+  if (!gone) return html`<main class="envelope-page"><${Petals} /><h1 class=${open ? "fade" : ""}>${g.name}, this is for you</h1><button class=${'envelope' + (open ? ' open' : '')} aria-label="Open your invitation" onClick=${() => setOpen(true)}><span class="env-back"></span><span class="env-card">${card}</span><span class="env-front"></span><span class="env-flap"></span><span class="seal">${(w.bride_name || 'B')[0]}${(w.groom_name || 'G')[0]}</span></button><p>${open ? 'Opening…' : 'Tap the envelope to open it'}</p></main>`;
   return html`<main class="guest-page"><${Petals} />
     <header class="guest-top"><p class="eyebrow">Dear ${g.name}</p><h1>${names}</h1>${w.welcome && html`<p>${w.welcome}</p>`}<${Countdown} event=${main} /></header>
     <div class="guest-invite">${card}</div>

@@ -1,4 +1,4 @@
-import { html, useState, useRef, useEffect, usePlan, useAct, api, ask, toast, copy, save as download, waLink, photoUrl, PhotoButton, Btn, Head, Modal, Sample } from './core.js';
+import { html, useState, useRef, useEffect, usePlan, useAct, api, SampleVenue, ask, toast, copy, save as download, waLink, photoUrl, PhotoButton, Btn, Head, Modal, Sample } from './core.js';
 import { TEMPLATES, fromTemplate } from './shared/templates.js';
 import { inviteContext } from './shared/calc.js';
 import { Invitation, toPng, toPdf, W, H } from './render.js';
@@ -16,15 +16,15 @@ export function Designer() {
   if (cur) return html`<${Editor} key=${cur.id} saved=${cur} onBack=${() => setOpen(null)} />`;
   return html`<${Head} title="Invitation" text="Names, venue, date and time stay up to date on their own."><${Btn} kind="primary" icon="plus" onClick=${() => setPick(true)}>New from template<//><//>
     <${ShareLink} />
-    ${!plan.designs.length ? html`<div class="empty"><h3>No drafts yet</h3><p>Choose a template to begin.</p></div>` : html`<ul class="drafts">${plan.designs.map((d) => html`<li key=${d.id} class="card"><button class="thumb" aria-label=${`Edit ${d.name}`} onClick=${() => setOpen(d.id)}><${Invitation} design=${d.design} ctx=${ctx} photo=${photoUrl} /></button><h3>${d.name} ${d.is_live ? html`<span class="tag gold">Guests see this</span>` : ''} <${Sample} on=${d.sample} /></h3>
+    ${!plan.designs.length ? html`<div class="empty"><h3>No drafts yet</h3><p>Choose a template to begin.</p></div>` : html`<ul class="drafts">${plan.designs.map((d) => html`<li key=${d.id} class="card"><button class="thumb" aria-label=${`Edit ${d.name}`} onClick=${() => setOpen(d.id)}><${Invitation} design=${d.design} ctx=${ctx} photo=${photoUrl} scale=${0.6} /></button><h3>${d.name} ${d.is_live ? html`<span class="tag gold">Guests see this</span>` : ''} <${Sample} on=${d.sample} /></h3>
       <div class="row tight"><${Btn} icon="edit" onClick=${() => setOpen(d.id)}>Edit<//>${!d.is_live && html`<${Btn} onClick=${() => act('POST', `/plan/designs/${d.id}/live`, {}, 'Guests now see this invitation')}>Use for guests<//><${Btn} kind="ghost" icon="trash" label=${`Delete ${d.name}`} onClick=${async () => { if (await ask({ title: `Delete ${d.name}?`, text: 'This draft will be gone for both of you.' })) act('DELETE', '/plan/designs/' + d.id, null, 'Draft deleted'); }} />`}</div></li>`)}</ul>`}
-    ${pick && html`<${Modal} wide title="Choose a template" onClose=${() => setPick(false)}><div class="templates">${TEMPLATES.map((t) => html`<button onClick=${() => create(t)}><${Invitation} design=${t} ctx=${ctx} photo=${photoUrl} editing /><span>${t.name}</span></button>`)}</div><//>`}`;
+    ${pick && html`<${Modal} wide title="Choose a template" onClose=${() => setPick(false)}><div class="templates">${TEMPLATES.map((t) => html`<button onClick=${() => create(t)}><${Invitation} design=${t} ctx=${ctx} photo=${photoUrl} editing scale=${0.4} /><span>${t.name}</span></button>`)}</div><//>`}`;
 }
 
 function ShareLink() {
   const { plan } = usePlan(), act = useAct(), t = plan.wedding.share_token, url = `${location.origin}/#/i/${t}`;
   const text = `${plan.wedding.bride_name || 'Bride'} & ${plan.wedding.groom_name || 'Groom'} are getting married! See the invitation: ${url}`;
-  return html`<section class="card share"><div class="grow"><h2>Share with everyone</h2><p>${t ? 'Anyone with this link can see the invitation, but not reply. For replies, send each guest their own link from the guest list.' : 'Make a link that shows the invitation without any guest details.'}</p>${t && html`<p class="linkbox">${url}</p>`}</div>
+  return html`<section class="card share"><div class="grow"><h2>Share with everyone</h2><p>${t ? 'Anyone with this link can see the invitation, but not reply. For replies, send each guest their own link from the guest list.' : 'Make a link that shows the invitation without any guest details.'}</p>${t && html`<p class="linkbox">${url}</p>`}<${SampleVenue} /></div>
     <div class="row">${t ? html`<a class="btn primary" target="_blank" rel="noopener" href=${waLink(text)}>Share on WhatsApp</a><${Btn} icon="copy" onClick=${() => copy(url, 'Link copied')}>Copy link<//><${Btn} kind="ghost" onClick=${async () => { if (await ask({ title: 'Turn off this link?', text: 'It will stop working for everyone who has it.', yes: 'Turn off' })) act('POST', '/plan/share', { on: false }, 'Link turned off'); }}>Turn off<//>` : html`<${Btn} icon="share" onClick=${() => act('POST', '/plan/share', { on: true }, 'Link ready')}>Create link<//>`}</div></section>`;
 }
 
