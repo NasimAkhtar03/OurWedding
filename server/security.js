@@ -12,7 +12,7 @@ export async function hashPassword(pw) {
   return `${salt.toString('hex')}:${(await scryptAsync(pw, salt, 64, OPTS)).toString('hex')}`;
 }
 const DUMMY = `${'00'.repeat(16)}:${'00'.repeat(64)}`;
-// Always does the hashing work, so timing does not reveal whether a login ID exists.
+// Always does the hashing work, so timing does not reveal whether a user ID exists.
 export async function checkPassword(pw, stored) {
   const [salt, hash] = (stored || DUMMY).split(':');
   const got = await scryptAsync(pw, Buffer.from(salt, 'hex'), 64, OPTS);

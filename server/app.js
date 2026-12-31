@@ -137,7 +137,7 @@ export function createApp(db, { root, secure = false, trustProxy = false, ipHead
     const result = db.tx(() => {
       const l = findLink(b.token); // check again now that hashing has finished
       if (!l) throw new HttpError(404, 'This link has expired or has already been used.');
-      if (db.get('SELECT 1 FROM users WHERE login_id=? AND role<>?', login_id, l.role)) throw bad('Your partner already uses this login ID. Please use a different one.');
+      if (db.get('SELECT 1 FROM users WHERE login_id=? AND role<>?', login_id, l.role)) throw bad('Your partner already uses this user ID. Please use a different one.');
       let u = db.get('SELECT id FROM users WHERE role=?', l.role);
       if (u && l.kind === 'setup') throw bad('This account already exists. Please log in.');
       if (l.kind === 'setup') db.update('wedding', 1, clean({ bride_name: WEDDING.bride_name, groom_name: WEDDING.groom_name }, b, true));
@@ -157,7 +157,7 @@ export function createApp(db, { root, secure = false, trustProxy = false, ipHead
     const u = db.get('SELECT * FROM users WHERE login_id=? AND role=?', login, String(req.body?.role));
     if (!(await checkPassword(String(req.body?.password || '').slice(0, 200), u?.password))) {
       ipTries.hit(ip(req)); accountTries.hit(login);
-      throw new HttpError(401, 'The login ID or password is not right for this account.');
+      throw new HttpError(401, 'The user ID or password is not right for this account.');
     }
     accountTries.clear(login);
     start(res, { user_id: u.id }, 30);
@@ -169,7 +169,7 @@ export function createApp(db, { root, secure = false, trustProxy = false, ipHead
     const pw = password(req.body?.password);
     const c = String(req.body?.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/(.{5})(?=.)/g, '$1-');
     const row = db.get('SELECT r.id, r.user_id, u.role FROM recovery_codes r JOIN users u ON u.id=r.user_id WHERE r.hash=? AND u.login_id=?', sha(c), login);
-    if (!row) { ipTries.hit(ip(req)); accountTries.hit('r:' + login); throw new HttpError(401, 'That login ID and reset code do not match.'); }
+    if (!row) { ipTries.hit(ip(req)); accountTries.hit('r:' + login); throw new HttpError(401, 'That user ID and reset code do not match.'); }
     // Claim the code before hashing so it can only ever be used once.
     if (!db.run('DELETE FROM recovery_codes WHERE id=?', row.id).changes) throw new HttpError(401, 'That reset code has already been used.');
     db.update('users', row.user_id, { password: await hashPassword(pw) });

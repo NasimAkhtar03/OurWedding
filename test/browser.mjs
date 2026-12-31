@@ -55,16 +55,16 @@ await step('A', 'landing page: hero, three cards, no login needed', async () => 
 await step('A', 'a visitor cannot open the plan', async () => { await guest.goto(URL_ + '/#/plan'); await guest.getByRole('heading', { name: /Bride account|Welcome/ }).waitFor(); });
 await step('ABC', 'bride sets up her account and saves reset codes', async () => {
   await bride.goto(links.Bride); await btn(bride, 'Create my account').click(); await bride.getByText('Please fill this in.').first().waitFor();
-  await bride.getByLabel('Bride’s name').fill('Ananya'); await bride.getByLabel('Groom’s name').fill('Vikram'); await bride.getByLabel('Choose a login ID').fill('ananya');
+  await bride.getByLabel('Bride’s name').fill('Ananya'); await bride.getByLabel('Groom’s name').fill('Vikram'); await bride.getByLabel('Choose a user ID').fill('ananya');
   await bride.getByLabel('New password').fill('marigold-morning'); await bride.getByLabel('Type the password again').fill('marigold-morning');
   await btn(bride, 'Create my account').click(); await bride.locator('.codes li').first().waitFor(); assert.equal(await bride.locator('.codes li').count(), 6);
   await btn(bride, /I have saved them/).click(); await bride.locator('.hero-card').waitFor();
 }, true);
 await step('ABC', 'groom sets up his account on mobile, logs out and back in', async () => {
-  await groom.goto(links.Groom); await groom.getByLabel('Choose a login ID').fill('vikram'); await groom.getByLabel('New password').fill('sherwani-season'); await groom.getByLabel('Type the password again').fill('sherwani-season');
+  await groom.goto(links.Groom); await groom.getByLabel('Choose a user ID').fill('vikram'); await groom.getByLabel('New password').fill('sherwani-season'); await groom.getByLabel('Type the password again').fill('sherwani-season');
   await btn(groom, 'Create my account').click(); await btn(groom, /I have saved them/).click(); await groom.locator('.hero-card').waitFor();
   await visit(groom, 'settings'); await btn(groom, 'Log out').click(); await btn(groom, /^Groom/).click();
-  await groom.getByLabel('Login ID').fill('Vikram'); await groom.getByLabel('Password').fill('wrong'); await btn(groom, 'Log in').click(); await toast(groom, 'not right');
+  await groom.getByLabel('User ID').fill('Vikram'); await groom.getByLabel('Password').fill('wrong'); await btn(groom, 'Log in').click(); await toast(groom, 'not right');
   await groom.getByLabel('Password').fill('sherwani-season'); await btn(groom, 'Log in').click(); await groom.locator('.hero-card').waitFor();
 }, true);
 await step('A', 'task added by bride appears for groom without a refresh', async () => {
@@ -138,7 +138,7 @@ await step('B', 'designer: template, edit text, drag, resize, undo, redo, photo,
   await bride.locator('.panel > .row input[type=file]').setInputFiles(photo); await bride.getByLabel('Shape').selectOption('circle'); await btn(bride, 'Delete element').click();
   await bride.getByLabel(/^Decoration(?! color)/).selectOption('marigold'); await bride.waitForTimeout(300); await bride.getByLabel(/^Decoration(?! color)/).selectOption('floral');
   await bride.getByLabel('Preview as').selectOption({ label: 'Leela Rao' }); await btn(bride, 'Save draft').click(); await toast(bride, 'Draft saved'); await shot(bride, 'designer-desktop', false);
-  for (const [name, magic] of [['PNG', '\x89PNG'], ['PDF', '%PDF']]) { const [d] = await Promise.all([bride.waitForEvent('download'), btn(bride, name, { exact: true }).click()]); const f = readFileSync(await d.path()); assert.equal(f.subarray(0, 4).toString('latin1'), magic); assert.ok(f.length > 50000); writeFileSync(join(shots, 'export.' + name.toLowerCase()), f); await btn(bride, name, { exact: true }).waitFor(); }
+  for (const [name, magic] of [['PNG', '\x89PNG'], ['PDF', '%PDF']]) { const t0 = Date.now(), [d] = await Promise.all([bride.waitForEvent('download', { timeout: 15000 }), btn(bride, name, { exact: true }).click()]); console.log(`     ${name} ready in ${Date.now() - t0} ms`); const f = readFileSync(await d.path()); assert.equal(f.subarray(0, 4).toString('latin1'), magic); assert.ok(f.length > 50000); writeFileSync(join(shots, 'export.' + name.toLowerCase()), f); await btn(bride, name, { exact: true }).waitFor(); }
   await btn(bride, 'All drafts').click(); await btn(bride, 'Use for guests').click(); await toast(bride, 'Guests now see'); await btn(bride, 'Create link').click(); await bride.getByRole('link', { name: 'Share on WhatsApp' }).waitFor();
 });
 await step('B', 'public invitation link works without a login', async () => { const url = await bride.locator('.share .linkbox').textContent(); await guestDesk.goto(url); await guestDesk.locator('canvas.invitation').waitFor(); await guestDesk.waitForTimeout(400); assert.match(await guestDesk.locator('canvas.invitation').getAttribute('aria-label'), /Rosewater Haveli/); await shot(guestDesk, 'shared-desktop'); });
@@ -191,6 +191,7 @@ await step('C', 'every section fits a phone, with finger-sized buttons', async (
   }
   await btn(groom, 'More').click(); await groom.locator('.sheet').getByRole('link', { name: 'Budget' }).click(); await groom.getByRole('heading', { name: 'Budget', exact: true }).waitFor();
   await visit(groom, 'invitation'); await btn(groom, 'Edit', { exact: true }).first().click(); await groom.locator('.stage').waitFor(); await groom.waitForTimeout(400); await noOverflow(groom, 'designer'); await shot(groom, 'designer-mobile');
+  for (const s of ['guests', 'catering', 'settings']) { await visit(groom, s); assert.ok(!/e-?mail|login id/i.test(await groom.locator('body').innerHTML()), s + ' mentions email'); }
   await visit(groom, 'guests'); await btn(groom, 'Add guest').click(); await groom.waitForTimeout(350); await noOverflow(groom, 'guest form'); await shot(groom, 'guest-form-mobile', false);
 });
 await step('B', 'sample data is removed in one step for both', async () => {

@@ -29,14 +29,9 @@ const time = (label) => (v) => {
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) throw bad(`${label} is not a valid time.`);
   return v;
 };
-export const email = (v) => {
-  v = str('Email', 200)(v).toLowerCase();
-  if (v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) throw bad('Enter a valid email address.');
-  return v;
-};
 export const loginId = (v) => {
-  v = str('Login ID', 60, true)(v).toLowerCase();
-  if (!/^[a-z0-9][a-z0-9._@+-]{2,59}$/.test(v)) throw bad('Use a login ID of 3 to 60 letters or numbers, with no spaces.');
+  v = str('User ID', 60, true)(v).toLowerCase();
+  if (!/^[a-z0-9][a-z0-9._@+-]{2,59}$/.test(v)) throw bad('Use a user ID of 3 to 60 letters or numbers, with no spaces.');
   return v;
 };
 const phone = (v) => {
@@ -78,7 +73,7 @@ export const TABLES = {
     venue_id: ref, dress_code: str('Dress code', 200), description: str('Description', 1000),
   },
   caterers: {
-    name: str('Caterer name', 150, true), phone, email, price_per_plate: num('Price per plate', 1e6), notes: str('Notes', 2000),
+    name: str('Caterer name', 150, true), phone, price_per_plate: num('Price per plate', 1e6), notes: str('Notes', 2000),
   },
   dishes: {
     event_id: ref, category: oneOf('Category', ['starters', 'mains', 'desserts', 'drinks']), name: str('Dish name', 150, true),
@@ -89,7 +84,7 @@ export const TABLES = {
     planned: num('Planned cost'), actual: num('Actual cost'), paid: num('Amount paid'), due_date: date('Due date'), from_catering: bool,
   },
   guests: {
-    name: str('Guest name', 150, true), phone, email, side: oneOf('Side', ['bride', 'groom']), family_group: str('Family group', 100),
+    name: str('Guest name', 150, true), phone, side: oneOf('Side', ['bride', 'groom']), family_group: str('Family group', 100),
     party_size: num('Number of people', 50, true, 1), food: oneOf('Food preference', FOODS), allergies: str('Allergies', 500),
   },
 };

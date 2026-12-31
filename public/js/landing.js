@@ -28,8 +28,8 @@ export function Landing({ info }) {
 }
 
 const Page = ({ title, text, children }) => html`<main class="auth"><${Petals} /><${Mandala} /><div class="card auth-card"><a class="back" href="#/">Back to the welcome page</a><h1>${title}</h1>${text && html`<p>${text}</p>`}${children}</div></main>`;
-const LOGIN = { k: 'login_id', label: 'Login ID', required: true, max: 60, auto: 'username' };
-const NEWLOGIN = { ...LOGIN, label: 'Choose a login ID', minlength: 3, help: 'At least 3 letters or numbers, with no spaces. Capital letters do not matter.' };
+const LOGIN = { k: 'login_id', label: 'User ID', required: true, max: 60, auto: 'username' };
+const NEWLOGIN = { ...LOGIN, label: 'Choose a user ID', minlength: 3, help: 'At least 3 letters or numbers, with no spaces. Capital letters do not matter.' };
 const NEWPW = { k: 'password', label: 'New password', type: 'password', required: true, minlength: 10, auto: 'new-password', help: 'At least 10 characters. A short sentence works well.' };
 const AGAIN = { k: 'again', label: 'Type the password again', type: 'password', required: true, auto: 'new-password' };
 const same = (v) => { if (v.password === v.again) return true; toast('The two passwords do not match.', true); return false; };

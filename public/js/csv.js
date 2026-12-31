@@ -18,16 +18,16 @@ export function parseCsv(text) {
 const cell = (v) => { v = String(v ?? ''); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[",;\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
 const plain = (v) => String(v ?? '').trim().replace(/^'(?=[=+\-@])/, '');
 
-const COLS = ['Name', 'Phone', 'Email', 'Side', 'Family group', 'People', 'Food', 'Allergies', 'Events', 'Invite code', 'Message'];
+const COLS = ['Name', 'Phone', 'Side', 'Family group', 'People', 'Food', 'Allergies', 'Events', 'Invite code', 'Message'];
 export function guestsToCsv(guests, events) {
   const name = Object.fromEntries(events.map((e) => [e.id, e.name]));
-  const rows = guests.map((g) => [g.name, g.phone, g.email, g.side, g.family_group, g.party_size, g.food, g.allergies,
+  const rows = guests.map((g) => [g.name, g.phone, g.side, g.family_group, g.party_size, g.food, g.allergies,
     g.invites.map((i) => `${name[i.event_id].replace(/[|=]/g, ' ')} = ${i.status}${i.status === 'accepted' ? ' ' + i.attending : ''}`).join(' | '), g.code, g.message]);
   return '\ufeff' + [COLS, ...rows].map((r) => r.map(cell).join(',')).join('\r\n');
 }
 
 const ALIASES = {
-  name: ['name', 'guest', 'guest name', 'full name'], phone: ['phone', 'mobile', 'phone number', 'whatsapp', 'contact'], email: ['email', 'e-mail', 'email address'], side: ['side'],
+  name: ['name', 'guest', 'guest name', 'full name'], phone: ['phone', 'mobile', 'phone number', 'whatsapp', 'contact'], side: ['side'],
   family_group: ['family group', 'family', 'group'], party_size: ['people', 'number of people', 'party size', 'count', 'guests'], food: ['food', 'food preference', 'diet'], allergies: ['allergies', 'allergy'], events: ['events', 'events invited to', 'invited to'],
 };
 export function csvToGuests(text, events, existing) {
@@ -40,10 +40,9 @@ export function csvToGuests(text, events, existing) {
   const seen = new Set(existing.map(key)), good = [], problems = []; let skipped = 0;
   rows.forEach((r, n) => {
     const at = (k) => (col[k] < 0 ? '' : plain(r[col[k]])), errs = [];
-    const g = { name: at('name'), phone: at('phone'), email: at('email'), family_group: at('family_group'), allergies: at('allergies') };
+    const g = { name: at('name'), phone: at('phone'), family_group: at('family_group'), allergies: at('allergies') };
     if (!g.name) errs.push('name is missing');
     if (g.phone && !(/^\+?[\d\s()-]+$/.test(g.phone) && g.phone.replace(/\D/g, '').length >= 7)) errs.push(`phone “${g.phone}” is not valid`);
-    if (g.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(g.email)) errs.push(`email “${g.email}” is not valid`);
     const side = at('side').toLowerCase(); g.side = side.startsWith('g') ? 'groom' : 'bride';
     if (side && !/^(bride|groom|b$|g$)/.test(side)) errs.push(`side “${at('side')}” should be bride or groom`);
     g.party_size = at('party_size') === '' ? 1 : Number(at('party_size'));

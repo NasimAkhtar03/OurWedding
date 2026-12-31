@@ -14,13 +14,13 @@ export function Guests() {
   const shown = guests.filter((g) => {
     const s = q.trim().toLowerCase(), digits = s.replace(/\D/g, '');
     const inv = f.event && g.invites.find((i) => i.event_id === +f.event);
-    return (!s || [g.name, g.email, g.family_group].some((x) => x.toLowerCase().includes(s)) || (digits.length > 2 && g.phone.replace(/\D/g, '').includes(digits)))
+    return (!s || [g.name, g.family_group].some((x) => x.toLowerCase().includes(s)) || (digits.length > 2 && g.phone.replace(/\D/g, '').includes(digits)))
       && (!f.side || g.side === f.side) && (!f.food || g.food === f.food) && (!f.event || inv) && (!f.status || (inv ? inv.status : guestStatus(g)) === f.status);
   });
   const filter = (k, label, opts) => html`<select aria-label=${label} value=${f[k]} onChange=${(e) => setF({ ...f, [k]: e.currentTarget.value })}><option value="">${label}</option>${opts.map(([v, l]) => html`<option value=${v}>${l}</option>`)}</select>`;
   const filtering = q || Object.values(f).some(Boolean);
   const fields = [
-    { k: 'name', label: 'Name', required: true, max: 150 }, { k: 'phone', label: 'Phone', type: 'tel', half: true, max: 30, help: 'Used for WhatsApp invitations.' }, { k: 'email', label: 'Email', type: 'email', half: true },
+    { k: 'name', label: 'Name', required: true, max: 150 }, { k: 'phone', label: 'Phone', type: 'tel', max: 30, help: 'Used for WhatsApp invitations.' },
     { k: 'side', label: 'Side', type: 'select', options: [['bride', 'Bride’s side'], ['groom', 'Groom’s side']], half: true }, { k: 'party_size', label: 'Number of people', type: 'number', min: 1, max: 50, required: true, half: true, help: 'Including this guest.' },
     { k: 'family_group', label: 'Family group', half: true, max: 100, list: [...new Set(guests.map((g) => g.family_group).filter(Boolean))] }, { k: 'food', label: 'Food preference', type: 'select', options: Object.entries(FOOD), half: true },
     { k: 'allergies', label: 'Allergies', max: 500 },
@@ -44,12 +44,12 @@ export function Guests() {
   return html`<${Head} title="Guest list" text=${`${guests.length} ${guests.length === 1 ? 'invitation' : 'invitations'} for ${people} people${plan.wedding.guest_estimate ? `, planning for about ${plan.wedding.guest_estimate}` : ''}`}>
       <label class="btn file"><${Icon} n="share" />Import CSV<input type="file" accept=".csv,text/csv" onChange=${read} /></label><${Btn} icon="down" onClick=${() => download(new Blob([guestsToCsv(shown, events)], { type: 'text/csv;charset=utf-8' }), 'wedding-guests.csv')} disabled=${!shown.length}>Export CSV<//><${Btn} kind="primary" icon="plus" onClick=${() => open()}>Add guest<//><//>
     <div class="counts">${events.map((e) => { const h = headcount(e.id, guests); return html`<span><strong>${e.name}</strong> ${h.accepted} coming, ${h.pending} waiting</span>`; })}</div>
-    <div class="filters"><input type="search" aria-label="Search guests" placeholder="Search name, phone, email or family" value=${q} onInput=${(e) => setQ(e.currentTarget.value)} />
+    <div class="filters"><input type="search" aria-label="Search guests" placeholder="Search name, phone or family" value=${q} onInput=${(e) => setQ(e.currentTarget.value)} />
       ${filter('side', 'Both sides', [['bride', 'Bride’s side'], ['groom', 'Groom’s side']])}${filter('event', 'All events', events.map((e) => [String(e.id), e.name]))}${filter('status', 'Any reply', Object.entries(STATUS))}${filter('food', 'Any food', Object.entries(FOOD).slice(1))}
       ${filtering && html`<${Btn} kind="ghost" onClick=${() => { setQ(''); setF({ side: '', status: '', event: '', food: '' }); }}>Clear<//>`}</div>
     ${!guests.length ? html`<${Empty} title="Your guest list starts here" text="Add your first guest, or import a list from a spreadsheet."><${Btn} kind="primary" icon="plus" onClick=${() => open()}>Add guest<//><//>`
       : !shown.length ? html`<${Empty} title="No matching guests" text="Try a different search, or clear the filters." />`
-        : html`<ul class="guests">${shown.map((g) => { const st = guestStatus(g); return html`<li key=${g.id} class="card"><div class="grow"><h3>${g.name} <${Sample} on=${g.sample} /></h3><p class="muted">${[cap(g.side) + '’s side', g.family_group, `${g.party_size} ${g.party_size === 1 ? 'person' : 'people'}`, g.food && FOOD[g.food], g.phone, g.email].filter(Boolean).join(' · ')}</p>
+        : html`<ul class="guests">${shown.map((g) => { const st = guestStatus(g); return html`<li key=${g.id} class="card"><div class="grow"><h3>${g.name} <${Sample} on=${g.sample} /></h3><p class="muted">${[cap(g.side) + '’s side', g.family_group, `${g.party_size} ${g.party_size === 1 ? 'person' : 'people'}`, g.food && FOOD[g.food], g.phone].filter(Boolean).join(' · ')}</p>
           ${g.allergies && html`<p class="allergy">Allergies: ${g.allergies}</p>`}<div class="tags">${g.invites.map((i) => html`<span class=${'tag s-' + i.status}>${events.find((e) => e.id === i.event_id)?.name}: ${i.status === 'accepted' ? i.attending + ' coming' : STATUS[i.status].toLowerCase()}</span>`)}</div></div>
           <span class=${'status s-' + st.replace(' ', '')}>${STATUS[st]}</span><div class="row tight"><${Btn} icon="mail" onClick=${() => setShare(g)}>Invite<//><${Btn} kind="ghost" icon="edit" label=${`Edit ${g.name}`} onClick=${() => open(g)} /><${Btn} kind="ghost" icon="trash" label=${`Remove ${g.name}`} onClick=${() => del(g)} /></div></li>`; })}</ul>`}
     ${edit && html`<${Modal} title=${edit.id ? 'Edit guest' : 'Add guest'} onClose=${() => setEdit(null)}><${Form} fields=${fields} initial=${edit} onSave=${submit} onCancel=${() => setEdit(null)} submit="Save guest" extra=${(v, setV) => {
