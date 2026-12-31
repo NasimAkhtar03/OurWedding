@@ -1,0 +1,28 @@
+{
+  "name": "our-wedding",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Private wedding planner for a couple, with a guest area",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "reset-link": "node server/reset-link.js",
+    "test": "node --test test/api.test.js",
+    "test:browser": "node test/browser.mjs"
+  },
+  "dependencies": {
+    "@fontsource/cinzel": "^6.0.1",
+    "@fontsource/cormorant-garamond": "^6.0.2",
+    "@fontsource/great-vibes": "^6.0.3",
+    "@fontsource/mulish": "^6.0.2",
+    "@fontsource/playfair-display": "^6.0.2",
+    "express": "^5.3.0",
+    "htm": "^3.1.1"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
+  }
+}
