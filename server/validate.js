@@ -34,6 +34,11 @@ export const email = (v) => {
   if (v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) throw bad('Enter a valid email address.');
   return v;
 };
+export const loginId = (v) => {
+  v = str('Login ID', 60, true)(v).toLowerCase();
+  if (!/^[a-z0-9][a-z0-9._@+-]{2,59}$/.test(v)) throw bad('Use a login ID of 3 to 60 letters or numbers, with no spaces.');
+  return v;
+};
 const phone = (v) => {
   v = str('Phone', 30)(v);
   if (v && !(/^\+?[\d\s()-]+$/.test(v) && v.replace(/\D/g, '').length >= 7 && v.replace(/\D/g, '').length <= 15)) throw bad('Enter a valid phone number.');

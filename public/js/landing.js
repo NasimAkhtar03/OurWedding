@@ -28,7 +28,8 @@ export function Landing({ info }) {
 }
 
 const Page = ({ title, text, children }) => html`<main class="auth"><${Petals} /><${Mandala} /><div class="card auth-card"><a class="back" href="#/">Back to the welcome page</a><h1>${title}</h1>${text && html`<p>${text}</p>`}${children}</div></main>`;
-const EMAIL = { k: 'email', label: 'Email', type: 'email', required: true, auto: 'username' };
+const LOGIN = { k: 'login_id', label: 'Login ID', required: true, max: 60, auto: 'username' };
+const NEWLOGIN = { ...LOGIN, label: 'Choose a login ID', minlength: 3, help: 'At least 3 letters or numbers, with no spaces. Capital letters do not matter.' };
 const NEWPW = { k: 'password', label: 'New password', type: 'password', required: true, minlength: 10, auto: 'new-password', help: 'At least 10 characters. A short sentence works well.' };
 const AGAIN = { k: 'again', label: 'Type the password again', type: 'password', required: true, auto: 'new-password' };
 const same = (v) => { if (v.password === v.again) return true; toast('The two passwords do not match.', true); return false; };
@@ -45,10 +46,10 @@ export function Login({ role, info, refresh }) {
   const who = role === 'bride' ? 'Bride' : 'Groom';
   if (!info.ready.includes(role)) return html`<${Page} title=${who + ' account'} text=${`This account has not been set up yet. Open the private ${role} setup link to create it. The link is shown when the site first starts, or your partner can make one in Settings.`} />`;
   if (code) return html`<${Page} title="Reset your password" text="Use one of the reset codes you saved when you set up your account.">
-    <${Form} key="recover" submit="Set new password" onSave=${send('/recover')} fields=${[EMAIL, { k: 'code', label: 'Reset code', required: true, max: 30 }, NEWPW, AGAIN]} />
+    <${Form} key="recover" submit="Set new password" onSave=${send('/recover')} fields=${[LOGIN, { k: 'code', label: 'Reset code', required: true, max: 30 }, NEWPW, AGAIN]} />
     <button class="link" onClick=${() => setCode(false)}>Back to login</button><//>`;
   return html`<${Page} title=${`Welcome, ${info[role + '_name'] || who}`} text="Log in to your wedding plan.">
-    <${Form} key=${role} submit="Log in" onSave=${send('/login', { role })} fields=${[EMAIL, { k: 'password', label: 'Password', type: 'password', required: true, auto: 'current-password' }]} />
+    <${Form} key=${role} submit="Log in" onSave=${send('/login', { role })} fields=${[LOGIN, { k: 'password', label: 'Password', type: 'password', required: true, auto: 'current-password' }]} />
     <button class="link" onClick=${() => setCode(true)}>I forgot my password</button><//>`;
 }
 
@@ -64,7 +65,7 @@ export function Setup({ token, refresh }) {
   if (codes) return html`<${Page} title="Your account is ready"><${Codes} codes=${codes} /><button class="btn primary" onClick=${async () => { await refresh(); go('plan'); }}>I have saved them. Open our plan</button><//>`;
   const setup = link.kind === 'setup';
   return html`<${Page} title=${setup ? `${who}, let’s begin` : 'Choose a new password'} text=${setup ? 'Create your private account. You and your partner will share one plan.' : ''}>
-    <${Form} submit=${setup ? 'Create my account' : 'Save'} initial=${link} fields=${[...(setup ? [{ k: 'bride_name', label: 'Bride’s name', required: true, max: 80, half: true }, { k: 'groom_name', label: 'Groom’s name', required: true, max: 80, half: true }] : []), EMAIL, NEWPW, AGAIN]}
+    <${Form} submit=${setup ? 'Create my account' : 'Save'} initial=${link} fields=${[...(setup ? [{ k: 'bride_name', label: 'Bride’s name', required: true, max: 80, half: true }, { k: 'groom_name', label: 'Groom’s name', required: true, max: 80, half: true }] : []), NEWLOGIN, NEWPW, AGAIN]}
       onSave=${async (v) => { if (!same(v)) return; try { setCodes((await api('POST', '/setup', { ...v, token })).codes); } catch (e) { toast(e.message, true); } }} /><//>`;
 }
 

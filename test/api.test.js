@@ -1,5 +1,9 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { openDb } from '../server/db.js';
 import { seed } from '../server/seed.js';
 import { createApp, makeLink } from '../server/app.js';
@@ -33,30 +37,30 @@ before(async () => {
 after(() => { server.closeAllConnections(); server.close(); });
 
 test('accounts can only be created with a one-time link', async () => {
-  assert.equal((await nobody('POST', '/setup', { token: 'guess', email: 'a@b.co', password: 'longenough1' })).status, 404);
+  assert.equal((await nobody('POST', '/setup', { token: 'guess', login_id: 'a-user', password: 'longenough1' })).status, 404);
   const t = makeLink(db, 'bride', 'setup', 1).split('/').pop();
-  assert.equal((await bride('POST', '/setup', { token: t, email: 'bride@example.com', password: 'short' })).status, 400);
-  const r = await bride('POST', '/setup', { token: t, email: 'bride@example.com', password: 'bride-pass-123', bride_name: 'Anya', groom_name: 'Vir' });
+  assert.equal((await bride('POST', '/setup', { token: t, login_id: 'bride', password: 'short' })).status, 400);
+  const r = await bride('POST', '/setup', { token: t, login_id: 'bride', password: 'bride-pass-123', bride_name: 'Anya', groom_name: 'Vir' });
   assert.equal(r.status, 200); codes = r.body.codes; assert.equal(codes.length, 6);
-  assert.equal((await nobody('POST', '/setup', { token: t, email: 'x@y.co', password: 'longenough1' })).status, 404);
+  assert.equal((await nobody('POST', '/setup', { token: t, login_id: 'x-user', password: 'longenough1' })).status, 404);
   const g = (await bride('POST', '/plan/partner-link')).body.path.split('/').pop();
-  assert.equal((await groom('POST', '/setup', { token: g, email: 'groom@example.com', password: 'groom-pass-123' })).status, 200);
+  assert.equal((await groom('POST', '/setup', { token: g, login_id: 'groom', password: 'groom-pass-123' })).status, 200);
   assert.equal((await bride('POST', '/plan/partner-link')).status, 400);
 });
 
 test('login checks password and role; recovery codes work once', async () => {
   const c = client();
-  assert.equal((await c('POST', '/login', { role: 'groom', email: 'bride@example.com', password: 'bride-pass-123' })).status, 401);
-  assert.equal((await c('POST', '/login', { role: 'bride', email: 'bride@example.com', password: 'wrong' })).status, 401);
-  assert.equal((await c('POST', '/recover', { email: 'bride@example.com', code: codes[0], password: 'bride-pass-456' })).status, 200);
-  assert.equal((await c('POST', '/recover', { email: 'bride@example.com', code: codes[0], password: 'bride-pass-789' })).status, 401);
+  assert.equal((await c('POST', '/login', { role: 'groom', login_id: 'bride', password: 'bride-pass-123' })).status, 401);
+  assert.equal((await c('POST', '/login', { role: 'bride', login_id: 'bride', password: 'wrong' })).status, 401);
+  assert.equal((await c('POST', '/recover', { login_id: 'bride', code: codes[0], password: 'bride-pass-456' })).status, 200);
+  assert.equal((await c('POST', '/recover', { login_id: 'bride', code: codes[0], password: 'bride-pass-789' })).status, 401);
   assert.equal((await bride('GET', '/plan')).status, 401, 'old sessions end after a reset');
-  assert.equal((await bride('POST', '/login', { role: 'bride', email: 'BRIDE@example.com', password: 'bride-pass-456' })).status, 200);
+  assert.equal((await bride('POST', '/login', { role: 'bride', login_id: 'BRIDE', password: 'bride-pass-456' })).status, 200);
   assert.equal(db.all('SELECT password FROM users').some((u) => u.password.includes('pass')), false);
 });
 
 test('both partners share one plan and are told about changes', async () => {
-  const login = await fetch(base + '/api/login', { method: 'POST', headers: { 'X-Wedding': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ role: 'groom', email: 'groom@example.com', password: 'groom-pass-123' }) });
+  const login = await fetch(base + '/api/login', { method: 'POST', headers: { 'X-Wedding': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ role: 'groom', login_id: 'groom', password: 'groom-pass-123' }) });
   const stream = await fetch(base + '/api/stream', { headers: { cookie: login.headers.get('set-cookie').split(';')[0] } });
   const reader = stream.body.getReader();
   const { body: { id } } = await bride('POST', '/plan/tasks', { title: 'Pick a cake' });
@@ -165,8 +169,17 @@ test('sample data goes in one step; your own data stays', async () => {
   assert.equal(budgetTotals(p).actual, 0); assert.equal(cateringTotals(p).total, 0);
 });
 
+test('login IDs are checked, and older email accounts still work', async () => {
+  const t = makeLink(db, 'groom', 'reset', 1).split('/').pop();
+  for (const login_id of ['', 'ab', 'has space', 'bride']) assert.equal((await nobody('POST', '/setup', { token: t, login_id, password: 'longenough1' })).status, 400, login_id);
+  const dir = mkdtempSync(join(tmpdir(), 'wedding-old-')), file = join(dir, 'old.db'), old = new DatabaseSync(file);
+  old.exec(`"CREATE TABLE users (id INTEGER PRIMARY KEY, role TEXT NOT NULL UNIQUE, email TEXT NOT NULL UNIQUE, password TEXT NOT NULL); INSERT INTO users VALUES (1,'bride','old@example.com','x')"`.slice(1, -1)); old.close();
+  for (let i = 0; i < 2; i++) { const d = openDb(file); assert.equal(d.get('SELECT login_id FROM users').login_id, 'old@example.com'); d.raw.close(); }
+  rmSync(dir, { recursive: true, force: true });
+});
+
 test('repeated wrong logins are slowed down', async () => {
   const c = client(); let last;
-  for (let i = 0; i < 9; i++) last = await c('POST', '/login', { role: 'groom', email: 'groom@example.com', password: 'nope' });
+  for (let i = 0; i < 9; i++) last = await c('POST', '/login', { role: 'groom', login_id: 'groom', password: 'nope' });
   assert.equal(last.status, 429);
 });

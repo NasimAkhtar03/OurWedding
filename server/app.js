@@ -1,7 +1,7 @@
 import express from 'express';
 import { join } from 'node:path';
 import { token, sha, hashPassword, checkPassword, code, normCode, limiter } from './security.js';
-import { TABLES, WEDDING, STATUSES, FOODS, HttpError, bad, clean, cleanDesign, designPhotos, email as cleanEmail, text, uploadId } from './validate.js';
+import { TABLES, WEDDING, STATUSES, FOODS, HttpError, bad, clean, cleanDesign, designPhotos, loginId, text, uploadId } from './validate.js';
 import { removeSample, SAMPLE_TABLES } from './seed.js';
 import { warnings } from '../public/js/shared/calc.js';
 
@@ -56,7 +56,7 @@ export function createApp(db, { root, secure = false, trustProxy = false, ipHead
       const s = db.get('SELECT * FROM sessions WHERE hash=? AND expires_at>?', sha(raw.slice(COOKIE.length + 1)), Date.now());
       if (s) {
         req.session = s;
-        if (s.user_id) req.user = db.get('SELECT id, role, email FROM users WHERE id=?', s.user_id);
+        if (s.user_id) req.user = db.get('SELECT id, role, login_id FROM users WHERE id=?', s.user_id);
         else req.guest = db.get('SELECT * FROM guests WHERE id=?', s.guest_id);
       }
     }
@@ -132,18 +132,17 @@ export function createApp(db, { root, secure = false, trustProxy = false, ipHead
   api.post('/setup', async (req, res) => {
     const b = req.body || {};
     if (!findLink(b.token)) throw new HttpError(404, 'This link has expired or has already been used.');
-    const mail = cleanEmail(b.email);
-    if (!mail) throw bad('Email is required.');
+    const login_id = loginId(b.login_id);
     const pw = await hashPassword(password(b.password));
     const result = db.tx(() => {
       const l = findLink(b.token); // check again now that hashing has finished
       if (!l) throw new HttpError(404, 'This link has expired or has already been used.');
-      if (db.get('SELECT 1 FROM users WHERE email=? AND role<>?', mail, l.role)) throw bad('Your partner already uses this email. Please use a different one.');
+      if (db.get('SELECT 1 FROM users WHERE login_id=? AND role<>?', login_id, l.role)) throw bad('Your partner already uses this login ID. Please use a different one.');
       let u = db.get('SELECT id FROM users WHERE role=?', l.role);
       if (u && l.kind === 'setup') throw bad('This account already exists. Please log in.');
       if (l.kind === 'setup') db.update('wedding', 1, clean({ bride_name: WEDDING.bride_name, groom_name: WEDDING.groom_name }, b, true));
-      if (u) db.update('users', u.id, { email: mail, password: pw });
-      else u = { id: db.insert('users', { role: l.role, email: mail, password: pw }) };
+      if (u) db.update('users', u.id, { login_id, password: pw });
+      else u = { id: db.insert('users', { role: l.role, login_id, password: pw }) };
       db.run('DELETE FROM links WHERE role=?', l.role);
       return { id: u.id, codes: newRecovery(u.id) };
     });
@@ -153,24 +152,24 @@ export function createApp(db, { root, secure = false, trustProxy = false, ipHead
     res.json({ codes: result.codes });
   });
   api.post('/login', async (req, res) => {
-    const mail = String(req.body?.email || '').trim().toLowerCase().slice(0, 200);
-    guard([ipTries, ip(req)], [accountTries, mail]);
-    const u = db.get('SELECT * FROM users WHERE email=? AND role=?', mail, String(req.body?.role));
+    const login = String(req.body?.login_id || '').trim().toLowerCase().slice(0, 200);
+    guard([ipTries, ip(req)], [accountTries, login]);
+    const u = db.get('SELECT * FROM users WHERE login_id=? AND role=?', login, String(req.body?.role));
     if (!(await checkPassword(String(req.body?.password || '').slice(0, 200), u?.password))) {
-      ipTries.hit(ip(req)); accountTries.hit(mail);
-      throw new HttpError(401, 'The email or password is not right for this account.');
+      ipTries.hit(ip(req)); accountTries.hit(login);
+      throw new HttpError(401, 'The login ID or password is not right for this account.');
     }
-    accountTries.clear(mail);
+    accountTries.clear(login);
     start(res, { user_id: u.id }, 30);
     res.json({ role: u.role });
   });
   api.post('/recover', async (req, res) => {
-    const mail = String(req.body?.email || '').trim().toLowerCase().slice(0, 200);
-    guard([ipTries, ip(req)], [accountTries, 'r:' + mail]);
+    const login = String(req.body?.login_id || '').trim().toLowerCase().slice(0, 200);
+    guard([ipTries, ip(req)], [accountTries, 'r:' + login]);
     const pw = password(req.body?.password);
     const c = String(req.body?.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/(.{5})(?=.)/g, '$1-');
-    const row = db.get('SELECT r.id, r.user_id, u.role FROM recovery_codes r JOIN users u ON u.id=r.user_id WHERE r.hash=? AND u.email=?', sha(c), mail);
-    if (!row) { ipTries.hit(ip(req)); accountTries.hit('r:' + mail); throw new HttpError(401, 'That email and reset code do not match.'); }
+    const row = db.get('SELECT r.id, r.user_id, u.role FROM recovery_codes r JOIN users u ON u.id=r.user_id WHERE r.hash=? AND u.login_id=?', sha(c), login);
+    if (!row) { ipTries.hit(ip(req)); accountTries.hit('r:' + login); throw new HttpError(401, 'That login ID and reset code do not match.'); }
     // Claim the code before hashing so it can only ever be used once.
     if (!db.run('DELETE FROM recovery_codes WHERE id=?', row.id).changes) throw new HttpError(401, 'That reset code has already been used.');
     db.update('users', row.user_id, { password: await hashPassword(pw) });
@@ -278,7 +277,7 @@ export function createApp(db, { root, secure = false, trustProxy = false, ipHead
     const byGuest = Map.groupBy(invites, (i) => i.guest_id);
     const { id, ...wedding } = db.get('SELECT * FROM wedding');
     res.json({
-      me: { role: req.user.role, email: req.user.email }, wedding,
+      me: { role: req.user.role, login_id: req.user.login_id }, wedding,
       partner_ready: db.get('SELECT COUNT(*) n FROM users').n === 2,
       recovery_left: db.get('SELECT COUNT(*) n FROM recovery_codes WHERE user_id=?', req.user.id).n,
       has_sample: SAMPLE_TABLES.some((t) => db.get(`SELECT 1 FROM ${t} WHERE sample=1 LIMIT 1`)),

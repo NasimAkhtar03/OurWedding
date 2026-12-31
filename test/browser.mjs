@@ -55,16 +55,16 @@ await step('A', 'landing page: hero, three cards, no login needed', async () => 
 await step('A', 'a visitor cannot open the plan', async () => { await guest.goto(URL_ + '/#/plan'); await guest.getByRole('heading', { name: /Bride account|Welcome/ }).waitFor(); });
 await step('ABC', 'bride sets up her account and saves reset codes', async () => {
   await bride.goto(links.Bride); await btn(bride, 'Create my account').click(); await bride.getByText('Please fill this in.').first().waitFor();
-  await bride.getByLabel('Bride’s name').fill('Ananya'); await bride.getByLabel('Groom’s name').fill('Vikram'); await bride.getByLabel('Email').fill('bride@example.com');
+  await bride.getByLabel('Bride’s name').fill('Ananya'); await bride.getByLabel('Groom’s name').fill('Vikram'); await bride.getByLabel('Choose a login ID').fill('ananya');
   await bride.getByLabel('New password').fill('marigold-morning'); await bride.getByLabel('Type the password again').fill('marigold-morning');
   await btn(bride, 'Create my account').click(); await bride.locator('.codes li').first().waitFor(); assert.equal(await bride.locator('.codes li').count(), 6);
   await btn(bride, /I have saved them/).click(); await bride.locator('.hero-card').waitFor();
 }, true);
 await step('ABC', 'groom sets up his account on mobile, logs out and back in', async () => {
-  await groom.goto(links.Groom); await groom.getByLabel('Email').fill('groom@example.com'); await groom.getByLabel('New password').fill('sherwani-season'); await groom.getByLabel('Type the password again').fill('sherwani-season');
+  await groom.goto(links.Groom); await groom.getByLabel('Choose a login ID').fill('vikram'); await groom.getByLabel('New password').fill('sherwani-season'); await groom.getByLabel('Type the password again').fill('sherwani-season');
   await btn(groom, 'Create my account').click(); await btn(groom, /I have saved them/).click(); await groom.locator('.hero-card').waitFor();
   await visit(groom, 'settings'); await btn(groom, 'Log out').click(); await btn(groom, /^Groom/).click();
-  await groom.getByLabel('Email').fill('groom@example.com'); await groom.getByLabel('Password').fill('wrong'); await btn(groom, 'Log in').click(); await toast(groom, 'not right');
+  await groom.getByLabel('Login ID').fill('Vikram'); await groom.getByLabel('Password').fill('wrong'); await btn(groom, 'Log in').click(); await toast(groom, 'not right');
   await groom.getByLabel('Password').fill('sherwani-season'); await btn(groom, 'Log in').click(); await groom.locator('.hero-card').waitFor();
 }, true);
 await step('A', 'task added by bride appears for groom without a refresh', async () => {

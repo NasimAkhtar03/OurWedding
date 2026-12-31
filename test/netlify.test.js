@@ -25,9 +25,9 @@ test('setup link is written to the private log and works on any copy', async () 
   await call(1, 'GET', '/public');
   assert.equal(log.length, 2, 'one link per role, not one per visit');
   const token = log[0].split('/').pop();
-  assert.equal((await call(1, 'POST', '/setup', { token, email: 'b@example.com', password: 'a-long-password', bride_name: 'A', groom_name: 'B' })).status, 200);
+  assert.equal((await call(1, 'POST', '/setup', { token, login_id: 'b-user', password: 'a-long-password', bride_name: 'A', groom_name: 'B' })).status, 200);
   assert.equal((await call(2, 'GET', '/plan')).status, 200);
-  assert.equal((await call(0, 'POST', '/setup', { token, email: 'x@example.com', password: 'a-long-password' })).status, 404, 'works once, on every copy');
+  assert.equal((await call(0, 'POST', '/setup', { token, login_id: 'x-user', password: 'a-long-password' })).status, 404, 'works once, on every copy');
 });
 
 test('changes made at the same moment on different copies are all kept', async () => {
@@ -56,6 +56,6 @@ test('a save whose answer was lost is not repeated', async () => {
 
 test('login limits hold across copies', async () => {
   const saved = cookie; let last;
-  for (let i = 0; i < 9; i++) last = await call(i % 3, 'POST', '/login', { role: 'bride', email: 'b@example.com', password: 'nope' });
+  for (let i = 0; i < 9; i++) last = await call(i % 3, 'POST', '/login', { role: 'bride', login_id: 'b-user', password: 'nope' });
   assert.equal(last.status, 429); cookie = saved;
 });

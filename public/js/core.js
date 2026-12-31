@@ -154,7 +154,7 @@ export function Field({ f, value, onChange, error }) {
   return html`<div class=${`field ${f.half ? '' : 'full'}`}><label for=${id}>${f.label}${f.required ? html` <span class="req" aria-hidden="true">*</span>` : ''}</label>
     ${f.type === 'select' ? html`<select ...${p} value=${value ?? ''} onChange=${set}>${f.options.map(([v, l]) => html`<option value=${v}>${l}</option>`)}</select>`
       : f.type === 'area' ? html`<textarea ...${p} rows="3" maxlength=${f.max} value=${value ?? ''} onInput=${set}></textarea>`
-        : html`<input ...${p} type=${f.type || 'text'} value=${value ?? ''} onInput=${set} min=${f.min} max=${f.type === 'number' ? f.max : undefined} maxlength=${f.type === 'number' ? undefined : f.max || 200} minlength=${f.minlength} step=${f.step || (f.type === 'number' ? 1 : undefined)} autocomplete=${f.auto || 'off'} list=${f.list && id + 'l'} inputmode=${f.inputmode} placeholder=${f.placeholder} />`}
+        : html`<input ...${p} type=${f.type || 'text'} autocapitalize=${f.auto === 'username' ? 'none' : undefined} spellcheck=${f.auto === 'username' ? false : undefined} value=${value ?? ''} onInput=${set} min=${f.min} max=${f.type === 'number' ? f.max : undefined} maxlength=${f.type === 'number' ? undefined : f.max || 200} minlength=${f.minlength} step=${f.step || (f.type === 'number' ? 1 : undefined)} autocomplete=${f.auto || 'off'} list=${f.list && id + 'l'} inputmode=${f.inputmode} placeholder=${f.placeholder} />`}
     ${f.list && html`<datalist id=${id + 'l'}>${f.list.map((o) => html`<option value=${o} />`)}</datalist>`}
     ${(error || f.help) && html`<small id=${id + 'h'} class=${error ? 'err' : ''}>${error || f.help}</small>`}</div>`;
 }

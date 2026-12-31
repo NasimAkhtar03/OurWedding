@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS wedding (
   welcome TEXT NOT NULL DEFAULT '', share_token TEXT);
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY, role TEXT NOT NULL UNIQUE CHECK (role IN ('bride','groom')),
-  email TEXT NOT NULL UNIQUE, password TEXT NOT NULL);
+  login_id TEXT NOT NULL UNIQUE, password TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS recovery_codes (
   id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, hash TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS links (
@@ -73,6 +73,8 @@ export function openDb(path, journal = 'WAL') {
     raw = new DatabaseSync(path);
     raw.exec(`PRAGMA journal_mode = ${journal}; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;`);
     raw.exec(SCHEMA);
+    // Accounts made before login IDs existed: the old email carries on as the login ID.
+    if (raw.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'email')) raw.exec('ALTER TABLE users RENAME COLUMN email TO login_id');
   };
   open();
   const db = {
