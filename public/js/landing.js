@@ -1,5 +1,6 @@
 import { html, useState, useEffect, api, go, toast, copy, Btn, Icon, Form, Countdown, Petals } from './core.js';
 import { Invitation } from './render.js';
+import { Bismillah, Verse } from './verse.js';
 import { fmtDate, inviteContext } from './shared/calc.js';
 
 export function Mandala({ cls = '' }) {
@@ -14,13 +15,14 @@ export function Landing({ info }) {
     go('login/' + role);
   };
   return html`<main class="landing"><${Petals} />
-    <section class="hero"><${Mandala} /><div class="hero-in">
+    <section class="hero"><${Mandala} /><div class="hero-in"><${Bismillah} />
       <p class="eyebrow">${info.bride_name ? 'Together with their families' : 'Two hearts, one celebration'}</p>
       <h1><${Names} w=${info} /></h1>
       <p class="when">${[info.date && fmtDate(info.date), info.city].filter(Boolean).join(' · ')}</p>
       <${Countdown} event=${info} />
       <button class="btn gold" onClick=${() => document.getElementById('enter').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}>Open the celebration</button>
     </div></section>
+    <section class="verse-band"><${Verse} /></section>
     <section class="enter" id="enter"><h2>Welcome. Who is joining us?</h2>
       <div class="doors">${[['bride', 'Bride', info.bride_name, 'Plan every detail together'], ['groom', 'Groom', info.groom_name, 'Plan every detail together'], ['guest', 'Guest', '', 'See your invitation and reply']].map(([r, title, name, text], i) => html`
         <button class=${'door ' + r} style=${`--i:${i}`} onClick=${() => enter(r)}><span class="door-art"><${Mandala} /><${Icon} n=${r === 'guest' ? 'mail' : 'heart'} /></span><strong>${title}</strong>${name && html`<em>${name}</em>`}<span>${text}</span><b class="door-go">${r === 'guest' ? 'Open my invitation' : 'Log in'}</b></button>`)}</div>
@@ -81,5 +83,5 @@ export function Shared({ token }) {
   if (error) return html`<${Page} title="Invitation not available" text=${error} />`;
   if (!d) return html`<${Page} title="Opening the invitation…" />`;
   return html`<main class="shared"><${Petals} />${d.design ? html`<${Invitation} design=${d.design} ctx=${inviteContext(d)} photo=${(id) => `/api/shared/${token}/photo/${id}`} />` : html`<h1>${d.wedding.bride_name} & ${d.wedding.groom_name}</h1>`}
-    <p>Have an invite code? <a href="#/login/guest">Open your personal invitation to reply</a></p></main>`;
+    <${Verse} /><p>Have an invite code? <a href="#/login/guest">Open your personal invitation to reply</a></p></main>`;
 }

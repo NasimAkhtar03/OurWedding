@@ -15,6 +15,7 @@
     "test:browser": "node test/browser.mjs"
   },
   "dependencies": {
+    "@fontsource/amiri-quran": "^6.0.1",
     "@fontsource/cinzel": "^6.0.1",
     "@fontsource/cormorant-garamond": "^6.0.2",
     "@fontsource/great-vibes": "^6.0.3",

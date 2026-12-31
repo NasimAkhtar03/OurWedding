@@ -48,7 +48,7 @@ const bride = await person(false), groom = await person(true), guest = await per
 let code, code2;
 
 await step('A', 'landing page: hero, three cards, no login needed', async () => {
-  await bride.goto(URL_); await bride.locator('.hero h1').waitFor(); assert.equal(await bride.locator('.door').count(), 3);
+  await bride.goto(URL_); await bride.locator('.hero h1').waitFor(); assert.equal(await bride.locator('.door').count(), 3); await bride.locator('.verse .ayah').waitFor(); assert.ok(await bride.evaluate(() => document.fonts.check('30px "Amiri Quran"', 'بسم')), 'Quran font loaded');
   await bride.waitForTimeout(1600); await shot(bride, 'landing-desktop');
   await guest.goto(URL_); await guest.waitForTimeout(1600); await shot(guest, 'landing-mobile'); await noOverflow(guest, 'landing');
 });
@@ -154,7 +154,7 @@ await step('B', 'guest on mobile: code login, envelope, live details, RSVP', asy
   await guest.goto(URL_ + '/#/login/guest'); await guest.getByLabel('Invite code').fill('WRONG-CODES'); await btn(guest, 'Open my invitation').click(); await toast(guest, 'could not find');
   await guest.getByLabel('Invite code').fill(code.toLowerCase()); await btn(guest, 'Open my invitation').click(); await guest.locator('.envelope').waitFor(); await guest.waitForTimeout(400); await shot(guest, 'envelope-mobile', false);
   await btn(guest, 'Open your invitation').click({ force: true }); await guest.waitForTimeout(1700); await shot(guest, 'envelope-opening-mobile', false); await guest.locator('.rsvp').waitFor();
-  assert.deepEqual(await guest.locator('.schedule h3').allTextContents(), ['Sangeet', 'Wedding']); assert.match(await guest.locator('.guest-invite canvas').getAttribute('aria-label'), /Leela Rao.*21 November 2027.*Rosewater Haveli/);
+  await guest.locator('.verse .ayah').waitFor(); assert.deepEqual(await guest.locator('.schedule h3').allTextContents(), ['Sangeet', 'Wedding']); assert.match(await guest.locator('.guest-invite canvas').getAttribute('aria-label'), /Leela Rao.*21 November 2027.*Rosewater Haveli/);
   const text = await guest.locator('body').innerText(); assert.ok(!/Asha|4,10,000|budget/i.test(text));
   await btn(guest, 'Send my reply').click(); await guest.getByRole('alert').waitFor();
   const f = (n) => guest.locator('fieldset', { hasText: n }); await f('Sangeet').getByText('Joyfully accept').click(); await f('Sangeet').getByRole('combobox').selectOption('2'); await f('Wedding').getByText('Sadly decline').click();

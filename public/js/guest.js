@@ -1,5 +1,6 @@
 import { html, useState, useEffect, api, toast, confetti, calm, save as download, useLive, photoUrl, Btn, Countdown, Petals } from './core.js';
 import { Invitation } from './render.js';
+import { Bismillah, Verse } from './verse.js';
 import { mapLink } from './venues.js';
 import { fmtDate, fmtTimes, eventStart, eventEnd, eventVenue, inviteContext } from './shared/calc.js';
 
@@ -30,8 +31,8 @@ export function GuestArea({ onOut }) {
   const card = design ? html`<${Invitation} design=${design} ctx=${inviteContext({ ...data, guestName: g.name })} photo=${photoUrl} />` : html`<div class="plain-invite"><h2>${names}</h2></div>`;
   if (!gone) return html`<main class="envelope-page"><${Petals} /><h1 class=${open ? "fade" : ""}>${g.name}, this is for you</h1><button class=${'envelope' + (open ? ' open' : '')} aria-label="Open your invitation" onClick=${() => setOpen(true)}><span class="env-back"></span><span class="env-card">${card}</span><span class="env-front"></span><span class="env-flap"></span><span class="seal">${(w.bride_name || 'B')[0]}${(w.groom_name || 'G')[0]}</span></button><p>${open ? 'Opening…' : 'Tap the envelope to open it'}</p></main>`;
   return html`<main class="guest-page"><${Petals} />
-    <header class="guest-top"><p class="eyebrow">Dear ${g.name}</p><h1>${names}</h1>${w.welcome && html`<p>${w.welcome}</p>`}<${Countdown} event=${main} /></header>
-    <div class="guest-invite">${card}</div>
+    <header class="guest-top"><${Bismillah} /><p class="eyebrow">Dear ${g.name}</p><h1>${names}</h1>${w.welcome && html`<p>${w.welcome}</p>`}<${Countdown} event=${main} /></header>
+    <div class="guest-invite">${card}</div><${Verse} />
     ${!events.length ? html`<section class="card"><h2>Your events</h2><p>The couple have not added your events yet. Please check back soon.</p></section>` : html`
       <${Rsvp} data=${data} load=${load} />
       <section><div class="section-head"><h2>Your schedule</h2>${events.some((e) => e.date) && html`<${Btn} icon="cal" onClick=${() => download(new Blob([ics(events, venues, w)], { type: 'text/calendar' }), 'wedding.ics')}>Add all to my calendar<//>`}</div>

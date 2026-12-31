@@ -1,7 +1,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDb } from '../server/db.js';
@@ -184,6 +185,12 @@ test('jain and vegan are no longer guest choices; earlier answers are kept as a 
   d.insert('guests', { name: 'A', code: 'a', food: 'jain', allergies: 'Nuts' }); d.insert('guests', { name: 'B', code: 'b', food: 'vegan' }); d.insert('guests', { name: 'C', code: 'c', food: 'jain', sample: 1 }); d.insert('guests', { name: 'D', code: 'd', food: 'non-veg' }); d.raw.close();
   for (let i = 0; i < 2; i++) { d = openDb(file); assert.deepEqual(d.all('SELECT food, allergies FROM guests ORDER BY id').map((g) => g.food + '|' + g.allergies), ['veg|Jain food; Nuts', 'veg|Vegan food', 'veg|', 'non-veg|']); d.raw.close(); }
   rmSync(dir, { recursive: true, force: true });
+});
+
+test('the Quran text is exactly as published', () => {
+  const src = readFileSync(new URL('../public/js/verse.js', import.meta.url), 'utf8'), sha = (n) => createHash('sha256').update(src.match(new RegExp(`${n} = '([^']+)'`))[1]).digest('hex');
+  assert.equal(sha('BISMILLAH'), 'ac1e6f8f64c2e83d0b5087625a5e1eb0067b99d4a8962d3ad30528709dcf3dd6');
+  assert.equal(sha('AR_RUM_21'), '3159759f3ad3edba4cb35ae91223c8718f8e5ac2d71a079c058256af135dce57');
 });
 
 test('repeated wrong logins are slowed down', async () => {
