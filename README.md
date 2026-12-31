@@ -12,8 +12,8 @@ All data is in `data/wedding.db`. To back up, stop the site and copy the `data` 
 
 - Only `dist/` is public. It is made by `npm run build`.
 - The server runs as a Netlify function (`netlify/functions/api.mjs`).
-- Data is stored in Netlify Blobs: the plan in `wedding-data`, photos in `wedding-photos`. It stays in place when the site is updated. Preview deploys use separate stores.
-- The first save of each day is kept in `wedding-data` as `backup/YYYY-MM-DD`.
+- Data is stored in Netlify Blobs: the plan in `wedding-data-2`, photos in `wedding-photos-2`. The number is `RESET` in `netlify/functions/api.mjs`; raise it to start again with an empty plan. It stays in place when the site is updated. Preview deploys use separate stores.
+- The first save of each day is kept in the same store as `backup/YYYY-MM-DD`.
 
 **First-time setup:** open the site once. Then in Netlify, open the logs of the `api` function to find the Bride and Groom setup links. They last 3 days. If they expire, open the site again for new ones.
 

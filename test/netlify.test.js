@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 import { stores } from './netlify-local.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'wedding-blobs-'));
@@ -52,6 +53,19 @@ test('a save whose answer was lost is not repeated', async () => {
   const { createHandler } = await import('../server/netlify.js'), copy = createHandler({ data: flaky, photoStore: data }); copies.push(copy);
   assert.equal((await call(3, 'POST', '/plan/tasks', { title: 'Only once' })).status, 200);
   assert.equal((await call(0, 'GET', '/plan')).body.tasks.filter((t) => t.title === 'Only once').length, 1);
+});
+
+test('links prepared in advance work once, on a new plan', async () => {
+  const dir2 = mkdtempSync(join(tmpdir(), 'wedding-new-')), s = await stores(dir2), { createHandler } = await import('../server/netlify.js'), logged = [];
+  const firstLinks = ['bride', 'groom'].map((role) => ({ role, hash: createHash('sha256').update('secret-' + role).digest('hex'), expires_at: Date.now() + 6 * 86400e3 }));
+  const make2 = () => createHandler({ data: s.data, photoStore: s.data, firstLinks, log: (l) => logged.push(l) }), at = copies.push(make2(), make2()) - 2, saved = cookie;
+  cookie = '';
+  await call(at, 'GET', '/public');
+  for (const role of ['bride', 'groom']) assert.equal((await call(at, 'POST', '/setup', { token: 'secret-' + role, login_id: role + '1', password: 'a-long-password', bride_name: 'A', groom_name: 'B' })).status, 200);
+  assert.equal((await call(at + 1, 'POST', '/setup', { token: 'secret-bride', login_id: 'thief', password: 'a-long-password' })).status, 404);
+  assert.deepEqual((await call(at + 1, 'GET', '/public')).body.ready.sort(), ['bride', 'groom']);
+  assert.equal(logged.length, 0);
+  cookie = saved; await s.blobs.stop(); rmSync(dir2, { recursive: true, force: true });
 });
 
 test('login limits hold across copies', async () => {

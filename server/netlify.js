@@ -11,7 +11,7 @@ import { createApp } from './app.js';
 
 const KEY = 'wedding.db', IP = 'x-visitor-ip', TRIES = 8;
 
-export function createHandler({ data, photoStore, log = console.log }) {
+export function createHandler({ data, photoStore, firstLinks = [], log = console.log }) {
   const file = join(mkdtempSync(join(tmpdir(), 'wedding-')), KEY);
   let db, etag, server, base, links = [], backedUp;
 
@@ -31,7 +31,10 @@ export function createHandler({ data, photoStore, log = console.log }) {
     if (appDb) appDb.open(); else appDb = openDb(file, 'DELETE');
     db = appDb;
     etag = got?.etag;
-    if (!got) seed(db);
+    if (!got) {
+      seed(db);
+      for (const l of firstLinks) db.insert('links', { ...l, kind: 'setup' });
+    }
   }
 
   const total = () => db.raw.prepare('SELECT total_changes() n').get().n;
