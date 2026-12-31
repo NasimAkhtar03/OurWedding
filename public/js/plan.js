@@ -15,6 +15,11 @@ const NAV = [
   ['budget', 'Budget', 'money', () => html`<${Budget} />`], ['settings', 'Settings', 'gear', (p) => html`<${Settings} ...${p} />`],
 ];
 
+async function logOut(onOut) {
+  try { await api('POST', '/logout'); } catch (e) { return toast(e.message, true); } // stay put if we are in fact still logged in
+  onOut();
+}
+
 export function Plan({ section, onOut }) {
   const { data, error, load } = useLive('/plan', onOut);
   const [more, setMore] = useState(false);
@@ -24,13 +29,13 @@ export function Plan({ section, onOut }) {
   const link = ([k, label, icon]) => html`<a key=${k} href=${'#/plan/' + k} aria-current=${cur[0] === k ? 'page' : undefined}><${Icon} n=${icon} /><span>${label}</span></a>`;
   const w = data.wedding;
   return html`<${PlanContext.Provider} value=${{ plan: data, load }}><div class="shell">
-    <nav class="side" aria-label="Sections"><a class="brand" href="#/">${w.bride_name || 'Bride'} <i>&</i> ${w.groom_name || 'Groom'}</a>${NAV.map(link)}</nav>
+    <nav class="side" aria-label="Sections"><a class="brand" href="#/">${w.bride_name || 'Bride'} <i>&</i> ${w.groom_name || 'Groom'}</a>${NAV.map(link)}<button class="logout" onClick=${() => logOut(onOut)}><${Icon} n="out" /><span>Log out</span></button></nav>
     <main class="work">
       ${error && html`<div class="notice warn" role="alert"><${Icon} n="warn" /><p>${error} You may be looking at older information.</p></div>`}
       ${data.has_sample && html`<${SampleBar} />`}
       ${cur[3]({ onOut })}</main>
     <nav class="bottom" aria-label="Sections">${NAV.slice(0, 4).map(link)}<button aria-expanded=${more} aria-current=${NAV.indexOf(cur) > 3 ? 'page' : undefined} onClick=${() => setMore(!more)}><${Icon} n="more" /><span>More</span></button></nav>
-    ${more && html`<div class="sheet" onClick=${() => setMore(false)}><div>${NAV.slice(4).map(link)}</div></div>`}
+    ${more && html`<div class="sheet" onClick=${() => setMore(false)}><div>${NAV.slice(4).map(link)}<button onClick=${() => logOut(onOut)}><${Icon} n="out" /><span>Log out</span></button></div></div>`}
   </div><//>`;
 }
 
@@ -83,7 +88,7 @@ function Settings({ onOut }) {
       { k: 'city', label: 'City', max: 80, half: true }, { k: 'guest_estimate', label: 'Approximate guests', type: 'number', min: 0, max: 100000, half: true },
       { k: 'total_budget', label: 'Total budget (₹)', type: 'number', min: 0, step: 'any' }, { k: 'style', label: 'Style' }, { k: 'colors', label: 'Colors' },
       { k: 'welcome', label: 'Welcome message for guests', type: 'area', max: 500 }]} /><p class="muted">Set the date and time of each event in <a href="#/plan/venues">Venues & events</a>.</p></section>
-    <div class="stack"><section class="card"><h2>Your account</h2><p>Logged in as ${p.me.login_id}</p><${Btn} icon="out" onClick=${async () => { await api('POST', '/logout').catch(() => {}); onOut(); }}>Log out<//></section>
+    <div class="stack"><section class="card"><h2>Your account</h2><p>Logged in as ${p.me.login_id}</p><${Btn} icon="out" onClick=${() => logOut(onOut)}>Log out<//></section>
       ${!p.partner_ready && html`<section class="card"><h2>Invite the ${partner}</h2><p>Create a private link so your partner can set up their own login. It works once and lasts 3 days.</p>${link ? html`<p class="linkbox">${link}</p><div class="row"><${Btn} icon="copy" onClick=${() => copy(link, 'Link copied')}>Copy link<//><a class="btn" target="_blank" rel="noopener" href=${waLink('Here is your private link to our wedding plan: ' + link)}>Send on WhatsApp</a></div>` : html`<${Btn} kind="primary" onClick=${makeLink}>Create link<//>`}</section>`}
       <section class="card"><h2>Change password</h2><${Form} key=${'pw' + p.recovery_left} submit="Change password" onSave=${secure('/plan/password', () => toast('Password changed. Other devices have been logged out.'))} fields=${[cur, { k: 'password', label: 'New password', type: 'password', required: true, minlength: 10, auto: 'new-password', help: 'At least 10 characters.' }, { k: 'again', label: 'Type it again', type: 'password', required: true, auto: 'new-password' }]} /></section>
       <section class="card"><h2>Reset codes</h2><p>You have ${p.recovery_left} unused reset codes. Making new ones cancels the old ones.</p><${Form} submit="Make new codes" onSave=${secure('/plan/recovery-codes', (r) => setCodes(r.codes))} fields=${[cur]} /></section></div></div>
