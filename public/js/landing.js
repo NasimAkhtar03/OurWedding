@@ -1,5 +1,5 @@
 import { html, useState, useEffect, api, go, toast, copy, Btn, Icon, Form, Countdown, Petals } from './core.js';
-import { Invitation } from './render.js';
+import { Invitation, MapButton } from './render.js';
 import { Bismillah, Verse } from './verse.js';
 import { fmtDate, inviteContext } from './shared/calc.js';
 
@@ -82,6 +82,6 @@ export function Shared({ token }) {
   useEffect(() => { api('GET', '/shared/' + token).then(setD, (e) => setError(e.message)); }, [token]);
   if (error) return html`<${Page} title="Invitation not available" text=${error} />`;
   if (!d) return html`<${Page} title="Opening the invitation…" />`;
-  return html`<main class="shared"><${Petals} />${d.design ? html`<${Invitation} design=${d.design} ctx=${inviteContext(d)} photo=${(id) => `/api/shared/${token}/photo/${id}`} />` : html`<h1>${d.wedding.bride_name} & ${d.wedding.groom_name}</h1>`}
-    <${Verse} /><p>Have an invite code? <a href="#/login/guest">Open your personal invitation to reply</a></p></main>`;
+  return html`<main class="shared"><${Petals} />${d.design ? html`<${Invitation} design=${d.design} ctx=${inviteContext(d)} photo=${(id) => `/api/shared/${token}/photo/${id}`} linked />` : html`<h1>${d.wedding.bride_name} & ${d.wedding.groom_name}</h1>`}
+    <${MapButton} ctx=${inviteContext(d)} /><${Verse} /><p>Have an invite code? <a href="#/login/guest">Open your personal invitation to reply</a></p></main>`;
 }

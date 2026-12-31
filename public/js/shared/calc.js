@@ -111,6 +111,9 @@ export function guestStatus(g) {
   return g.invites.some((i) => i.status === 'accepted') ? 'accepted' : 'declined';
 }
 
+// Where a venue is on the map: the couple's own link, or a search for its name and address.
+export const mapLink = (v) => (/^https?:\/\//i.test(v.map_url || '') ? v.map_url : 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([v.name, v.address].filter(Boolean).join(', ')));
+
 // Live details used by {{placeholders}} in invitations.
 export function inviteContext({ wedding, events, venues, guestName }) {
   const main = events.find((e) => e.is_main) || events[0];
@@ -124,6 +127,7 @@ export function inviteContext({ wedding, events, venues, guestName }) {
     time: main?.start_time ? fmtTime(main.start_time) : 'Time to be announced',
     venue: v ? v.name : 'Venue to be announced',
     address: v?.address || '',
+    map_url: v ? mapLink(v) : '',
     events: events.map((e) => e.name + (e.date ? ` · ${fmtDate(e.date, { day: 'numeric', month: 'short' })}` : '') + (e.start_time ? `, ${fmtTime(e.start_time)}` : '')).join('\n'),
   };
 }

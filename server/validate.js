@@ -40,9 +40,9 @@ const phone = (v) => {
   return v;
 };
 const url = (v) => {
-  v = str('Map link', 1000)(v);
+  v = str('Location link', 1000)(v);
   if (!v) return '';
-  try { if (!/^https?:$/.test(new URL(v).protocol)) throw 0; } catch { throw bad('The map link must start with https://'); }
+  try { if (!/^https?:$/.test(new URL(v).protocol)) throw 0; } catch { throw bad('The location link must start with https://'); }
   return v;
 };
 const ref = (v) => {

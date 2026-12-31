@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { openDb } from '../server/db.js';
 import { seed } from '../server/seed.js';
 import { createApp, makeLink } from '../server/app.js';
-import { warnings, cateringTotals, budgetTotals } from '../public/js/shared/calc.js';
+import { warnings, cateringTotals, budgetTotals, inviteContext } from '../public/js/shared/calc.js';
 
 let db, server, base;
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
@@ -185,6 +185,14 @@ test('jain and vegan are no longer guest choices; earlier answers are kept as a 
   d.insert('guests', { name: 'A', code: 'a', food: 'jain', allergies: 'Nuts' }); d.insert('guests', { name: 'B', code: 'b', food: 'vegan' }); d.insert('guests', { name: 'C', code: 'c', food: 'jain', sample: 1 }); d.insert('guests', { name: 'D', code: 'd', food: 'non-veg' }); d.raw.close();
   for (let i = 0; i < 2; i++) { d = openDb(file); assert.deepEqual(d.all('SELECT food, allergies FROM guests ORDER BY id').map((g) => g.food + '|' + g.allergies), ['veg|Jain food; Nuts', 'veg|Vegan food', 'veg|', 'non-veg|']); d.raw.close(); }
   rmSync(dir, { recursive: true, force: true });
+});
+
+test('the invitation knows where the venue is on the map', () => {
+  const at = (v) => inviteContext({ wedding: {}, events: [{ id: 1, name: 'Wedding', is_main: 1, venue_id: null }], venues: v ? [{ id: 1, is_final: 1, ...v }] : [] }).map_url;
+  assert.equal(at({ name: 'Haveli', address: '7 Temple Street', map_url: 'https://maps.app.goo.gl/abc' }), 'https://maps.app.goo.gl/abc');
+  assert.equal(at({ name: 'Haveli', address: '7 Temple Street', map_url: '' }), 'https://www.google.com/maps/search/?api=1&query=Haveli%2C%207%20Temple%20Street');
+  assert.ok(at({ name: 'Haveli', map_url: 'javascript:alert(1)' }).startsWith('https://www.google.com/maps/'));
+  assert.equal(at(null), '');
 });
 
 test('the Quran text is exactly as published', () => {

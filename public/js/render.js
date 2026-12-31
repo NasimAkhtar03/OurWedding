@@ -1,5 +1,5 @@
 // Draws an invitation on a canvas. The editor, guest view, PNG and PDF all use this, so they always match.
-import { html, useEffect, useRef, useState } from './core.js';
+import { html, useEffect, useRef, useState, Icon } from './core.js';
 import { fillText } from './shared/calc.js';
 
 export const W = 1000, H = 1400;
@@ -102,6 +102,16 @@ function cover(c, img, x, y, w, h) {
   c.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, x, y, w, h);
 }
 
+// Where the venue and address sit on the page, so they can be made into links to the map.
+const isPlace = (e) => e.type === 'text' && /\{\{\s*(venue|address)\s*\}\}/.test(e.text);
+function places(design, ctx, heights) {
+  if (!ctx.map_url) return [];
+  return design.elements.filter((e) => isPlace(e) && fillText(e.text, ctx).trim()).map((e) => {
+    const x = Math.max(0, e.x), y = Math.max(0, e.y);
+    return { id: e.id, x, y, w: Math.min(W, e.x + e.w) - x, h: Math.min(H, e.y + (heights[e.id] || e.h)) - y };
+  }).filter((p) => p.w > 0 && p.h > 0);
+}
+
 // Returns each element's real height, which the editor uses for its handles.
 export function draw(c, design, ctx, photo, editing) {
   const b = design.background, heights = {};
@@ -117,10 +127,11 @@ export function draw(c, design, ctx, photo, editing) {
     if (e.type === 'text') {
       const { lines, size, width } = wrap(c, e, fillText(e.text, ctx));
       c.fillStyle = e.color; c.textBaseline = 'alphabetic';
-      const lh = size * e.line;
+      const lh = size * e.line, link = ctx.linked && ctx.map_url && isPlace(e);
       lines.forEach((l, i) => {
         const w = width(l); let x = e.align === 'left' ? e.x : e.align === 'right' ? e.x + e.w - w : e.x + (e.w - w) / 2;
         const y = e.y + lh * i + lh / 2 + size * 0.32;
+        if (link) c.fillRect(x, y + size * 0.16, w, Math.max(1.5, size * 0.045));
         if (!e.spacing) return c.fillText(l, x, y);
         for (const ch of l) { c.fillText(ch, x, y); x += c.measureText(ch).width + e.spacing; }
       });
@@ -146,13 +157,15 @@ export function draw(c, design, ctx, photo, editing) {
 export async function toCanvas(design, ctx, photo, scale = 2) {
   await ready(design, photo);
   const cv = Object.assign(document.createElement('canvas'), { width: W * scale, height: H * scale });
-  const c = cv.getContext('2d'); c.scale(scale, scale); draw(c, design, ctx, photo);
+  const c = cv.getContext('2d'); c.scale(scale, scale); cv.heights = draw(c, design, ctx, photo);
   return cv;
 }
 export const toPng = async (...a) => { const cv = await toCanvas(...a); return new Promise((r) => cv.toBlob(r, 'image/png')); };
-// A one-page 5 x 7 inch PDF holding the invitation at 400 dpi
-export async function toPdf(...a) {
-  const cv = await toCanvas(...a);
+// A one-page 5 x 7 inch PDF holding the invitation at 400 dpi. The venue and address open the map.
+export async function toPdf(design, ctx, photo) {
+  const cv = await toCanvas(design, { ...ctx, linked: true }, photo), k = 360 / W;
+  const uri = ctx.map_url && new URL(ctx.map_url).href.replace(/[()\\]/g, '\\$&');
+  const links = places(design, ctx, cv.heights).map((p) => `<</Type/Annot/Subtype/Link/Border[0 0 0]/Rect[${[p.x, H - p.y - p.h, p.x + p.w, H - p.y].map((n) => (n * k).toFixed(2)).join(' ')}]/A<</S/URI/URI(${uri})>>>>`).join('');
   const jpg = new Uint8Array(await (await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.94))).arrayBuffer());
   const enc = new TextEncoder(), parts = [], at = []; let len = 0;
   const add = (p) => { const u = typeof p === 'string' ? enc.encode(p) : p; parts.push(u); len += u.length; };
@@ -160,7 +173,7 @@ export async function toPdf(...a) {
   const page = 'q 360 0 0 504 0 0 cm /I Do Q';
   add('%PDF-1.4\n');
   obj(1, '<</Type/Catalog/Pages 2 0 R>>'); obj(2, '<</Type/Pages/Kids[3 0 R]/Count 1>>');
-  obj(3, '<</Type/Page/Parent 2 0 R/MediaBox[0 0 360 504]/Resources<</XObject<</I 4 0 R>>>>/Contents 5 0 R>>');
+  obj(3, '<</Type/Page/Parent 2 0 R/MediaBox[0 0 360 504]/Resources<</XObject<</I 4 0 R>>>>/Contents 5 0 R' + (links && `/Annots[${links}]`) + '>>');
   obj(4, `<</Type/XObject/Subtype/Image/Width ${cv.width}/Height ${cv.height}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jpg.length}>>\nstream\n`, jpg, '\nendstream');
   obj(5, `<</Length ${page.length}>>\nstream\n${page}\nendstream`);
   const x = len;
@@ -168,10 +181,17 @@ export async function toPdf(...a) {
   return new Blob(parts, { type: 'application/pdf' });
 }
 
-export function Invitation({ design, ctx, photo, onHeights, editing, scale = 1.5 }) {
-  const ref = useRef(), [, redraw] = useState(0);
+export const MapButton = ({ ctx }) => (ctx.map_url ? html`<a class="btn map-btn" target="_blank" rel="noopener" href=${ctx.map_url}><${Icon} n="pin" />View ${ctx.venue} on the map</a>` : null);
+
+// linked: the venue and address on the page open the map
+export function Invitation({ design, ctx, photo, onHeights, editing, linked, scale = 1.5 }) {
+  const ref = useRef(), [, redraw] = useState(0), [spots, setSpots] = useState([]);
   useEffect(() => { let on = true; ready(design, photo).then(() => on && redraw((n) => n + 1)); return () => { on = false; }; }, [JSON.stringify(design)]);
-  useEffect(() => { const c = ref.current.getContext('2d'); c.setTransform(scale, 0, 0, scale, 0, 0); const h = draw(c, design, ctx, photo, editing); onHeights?.(h); });
+  useEffect(() => { const c = ref.current.getContext('2d'); c.setTransform(scale, 0, 0, scale, 0, 0); const h = draw(c, design, linked ? { ...ctx, linked } : ctx, photo, editing); onHeights?.(h);
+    const next = linked ? places(design, ctx, h) : []; if (JSON.stringify(next) !== JSON.stringify(spots)) setSpots(next); });
   const words = design.elements.filter((e) => e.type === 'text').map((e) => fillText(e.text, ctx)).join('. ');
-  return html`<canvas ref=${ref} class="invitation" width=${W * scale} height=${H * scale} role="img" aria-label=${'Invitation: ' + words}></canvas>`;
+  const canvas = html`<canvas ref=${ref} class="invitation" width=${W * scale} height=${H * scale} role="img" aria-label=${'Invitation: ' + words}></canvas>`;
+  if (!linked) return canvas;
+  // Keyboard and screen reader users get the same link from MapButton.
+  return html`<div class="invite-page">${canvas}${spots.map((p) => html`<a key=${p.id} class="spot" target="_blank" rel="noopener" href=${ctx.map_url} tabindex="-1" aria-hidden="true" title="Open the map" style=${`left:${(p.x / W) * 100}%;top:${(p.y / H) * 100}%;width:${(p.w / W) * 100}%;height:${(p.h / H) * 100}%`}></a>`)}</div>`;
 }
